@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>صانع الإعلانات</title>
+<style>
+  :root { --gold:#E8B75A; --ink:#0B0907; --card:#15110D; --line:rgba(232,183,90,.22); --text:#F8F1E5; --dim:#B9AC98; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--ink); color:var(--text); font-family:"Noto Sans Arabic","Segoe UI",Tahoma,sans-serif; }
+  .wrap { max-width:560px; margin:0 auto; padding:22px 16px 60px; }
+  header { display:flex; align-items:center; gap:12px; margin-bottom:18px; }
+  .mark { width:44px; height:44px; border-radius:50%; border:2px solid var(--gold); display:flex; align-items:center; justify-content:center; color:var(--gold); font-weight:800; }
+  h1 { font-size:21px; margin:0; }
+  .sub { color:var(--dim); font-size:13px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:18px; padding:16px; margin-bottom:14px; }
+  label { display:block; font-size:13px; color:var(--dim); margin:10px 0 6px; }
+  input, textarea, select { width:100%; background:#0F0C09; color:var(--text); border:1px solid rgba(255,255,255,.1); border-radius:12px; padding:12px 14px; font-size:15px; font-family:inherit; }
+  .styles { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .styles input { display:none; }
+  .styles label { margin:0; border:1px solid rgba(255,255,255,.12); border-radius:14px; padding:12px; cursor:pointer; color:var(--text); font-size:14px; background:#0F0C09; }
+  .styles label small { display:block; color:var(--dim); font-size:11px; margin-top:3px; }
+  .styles input:checked + label { border-color:var(--gold); background:rgba(232,183,90,.1); }
+  .row { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  button { width:100%; padding:16px; border:none; border-radius:16px; font-size:17px; font-weight:700; font-family:inherit; background:linear-gradient(180deg,#F6DCA6,#E8B75A); color:#241503; margin-top:6px; cursor:pointer; }
+  .note { font-size:12px; color:var(--dim); line-height:1.7; margin-top:12px; }
+  .out { display:none; margin-top:14px; padding:14px; border:1px solid var(--line); border-radius:14px; background:#0F0C09; }
+  a.go { display:block; text-align:center; margin-top:10px; padding:14px; border-radius:14px; background:var(--gold); color:#241503; text-decoration:none; font-weight:700; }
+  code { background:#000; padding:2px 6px; border-radius:6px; font-size:12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="mark">ن</div>
+    <div><h1>صانع الإعلانات</h1><div class="sub">اكتب واختار، والفيديو يترندر على GitHub مجانًا</div></div>
+  </header>
+
+  <form id="f">
+    <div class="card">
+      <label>اسم البراند</label>
+      <input name="brand" value="قهوة النخبة" required />
+      <div class="row">
+        <div><label>رقم التليفون</label><input name="phone" value="0100 123 4567" /></div>
+        <div><label>زر الطلب</label><input name="cta" value="اطلب دلوقتي" /></div>
+      </div>
+      <label>جملة تعريفية</label>
+      <input name="tagline" value="بن مختار يدويًا • تحميص طازج يوميًا" />
+    </div>
+
+    <div class="card">
+      <label>الستايل</label>
+      <div class="styles">
+        <input type="radio" id="s1" name="style" value="elegant" checked /><label for="s1">راقي<small>كافيهات ومطاعم</small></label>
+        <input type="radio" id="s2" name="style" value="energetic" /><label for="s2">حماسي<small>جيم وعروض</small></label>
+        <input type="radio" id="s3" name="style" value="realestate" /><label for="s3">عقاري<small>شقق وعيادات</small></label>
+        <input type="radio" id="s4" name="style" value="sale" /><label for="s4">خصومات<small>سيل</small></label>
+      </div>
+      <div class="row">
+        <div><label>الصوت</label>
+          <select name="voice"><option value="salma">سلمى (مصرية)</option><option value="shakir">شاكر (مصري)</option><option value="none">بدون</option></select>
+        </div>
+        <div><label>الموسيقى</label>
+          <select name="music"><option value="on">موسيقى خفيفة</option><option value="off">بدون</option></select>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <label>المشهد ١</label>
+      <input name="text1" value="إسبريسو مضبوط كل يوم" />
+      <label>المشهد ٢</label>
+      <input name="text2" value="حبوب مختارة من أفضل المزارع" />
+      <div class="note">الصور: هترفقها في الطلب اللي هيفتح (٢ صور بالترتيب). أو تحط لينك صورة في الخانة دي:</div>
+      <input name="photo1" placeholder="لينك صورة المشهد ١ (اختياري)" />
+      <input name="photo2" placeholder="لينك صورة المشهد ٢ (اختياري)" style="margin-top:8px" />
+    </div>
+
+    <button type="submit">افتح الطلب وجهّز الفيديو</button>
+    <div class="note">
+      الخطوات: دوس الزرار → هيفتح طلب جديد على GitHub وفيه كل بياناتك → ارفق صورتين → دوس Submit.
+      بعد دقيقة أو دقيقتين الفيديو بيظهر في <code>renders</code> وفي تعليق على الطلب.
+    </div>
+
+    <div class="out" id="out">
+      <a class="go" id="go" target="_blank" rel="noopener">افتح الطلب على GitHub</a>
+    </div>
+  </form>
+</div>
+
+<script>
+const OWNER = 'ahmedgamal-egx155', REPO = 'ad-studio';
+const f = document.getElementById('f'), out = document.getElementById('out'), go = document.getElementById('go');
+f.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const d = new FormData(f);
+  const lines = [];
+  for (const k of ['brand','phone','tagline','cta','style','voice','music','text1','text2','photo1','photo2']) {
+    const v = (d.get(k) || '').toString().trim();
+    if (v) lines.push(k + ': ' + v);
+  }
+  const title = 'إعلان: ' + (d.get('brand') || '');
+  const url = 'https://github.com/' + OWNER + '/' + REPO + '/issues/new?title=' + encodeURIComponent(title) + '&body=' + encodeURIComponent(lines.join('\n'));
+  go.href = url;
+  out.style.display = 'block';
+  go.scrollIntoView({behavior:'smooth', block:'center'});
+});
+</script>
+</body>
+</html>
