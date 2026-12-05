@@ -1,6 +1,8 @@
 name: Render ad
 
 on:
+  schedule:
+    - cron: '*/5 * * * *'
   workflow_dispatch:
     inputs:
       brand:
@@ -26,6 +28,10 @@ on:
   issues:
     types: [opened]
 
+concurrency:
+  group: render-ad
+  cancel-in-progress: false
+
 permissions:
   contents: write
   issues: write
@@ -36,11 +42,47 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      - name: Poll relay
+        id: poll
+        env:
+          WORKER_URL: ${{ vars.WORKER_URL }}
+          EVENT_NAME: ${{ github.event_name }}
+          RELAY_KEY: ${{ secrets.RELAY_KEY }}
+        run: |
+          echo "has_job=false" >> "$GITHUB_OUTPUT"
+          if [ "$EVENT_NAME" != "schedule" ]; then echo "not a schedule run"; echo "has_job=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [ -z "$WORKER_URL" ]; then echo "no WORKER_URL"; exit 0; fi
+          curl -s -H "x-relay-key: $RELAY_KEY" "$WORKER_URL/queue" -o queue.json || exit 0
+          python3 - <<'PY'
+          import json, os
+          try:
+              data = json.load(open('queue.json'))
+          except Exception:
+              raise SystemExit(0)
+          jobs = data.get('jobs') or []
+          if not jobs:
+              print('queue empty')
+              raise SystemExit(0)
+          j = jobs[0]
+          lines = []
+          for k in ('brand','phone','tagline','cta','style','voice','music','text1','text2','photo1','photo2'):
+              v = j.get(k)
+              if v: lines.append('%s: %s' % (k, v))
+          open('body.txt','w',encoding='utf-8').write('\n'.join(lines))
+          open('job_id.txt','w').write(j['id'])
+          print('picked job', j['id'])
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:
+              f.write('has_job=true\n')
+          PY
+          if [ -f job_id.txt ]; then echo "JOB_ID=$(cat job_id.txt)" >> "$GITHUB_ENV"; echo "has_job=true" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/checkout@v4
+        with:
+          clean: false
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
       - name: Resolve request
+        if: steps.poll.outputs.has_job == 'true'
         run: |
           echo "diag: voice=$INPUT_VOICE secret=${GEMINI_API_KEY:+present}" >> "$GITHUB_STEP_SUMMARY" || true
           if [ "$EVENT_NAME" = "issues" ]; then printf '%s' "$BODY" > body.txt; fi
@@ -113,6 +155,7 @@ jobs:
           INPUT_PHOTO1: ${{ inputs.photo1 }}
           INPUT_PHOTO2: ${{ inputs.photo2 }}
       - name: Write engine
+        if: steps.poll.outputs.has_job == 'true'
         run: |
           cat > package.json <<'FILE_EOF'
           {
@@ -824,6 +867,7 @@ jobs:
           };
           FILE_EOF
       - name: Fonts
+        if: steps.poll.outputs.has_job == 'true'
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg fonts-noto-core fonts-noto-extra || true
@@ -840,10 +884,14 @@ jobs:
           fi
           ls -la public/fonts
       - name: Install
+        if: steps.poll.outputs.has_job == 'true'
         run: |
           npm install --no-audit --no-fund
           npx remotion browser ensure
       - name: Props
+        if: steps.poll.outputs.has_job == 'true'
+        env:
+          RELAY_KEY: ${{ secrets.RELAY_KEY }}
         run: |
           mkdir -p public/img
           cat > mk.js <<'JS_EOF'
@@ -857,10 +905,11 @@ jobs:
           console.log('scenes', scenes.length);
           JS_EOF
           node mk.js "$BRAND" "$PHONE" "$TAGLINE" "$CTA" "$STYLE" "$VOICE" "$MUSIC" "$TEXT1" "$PHOTO1" "$TEXT2" "$PHOTO2"
-          curl -sL "$PHOTO1" -o public/img/1.jpg || true
-          curl -sL "$PHOTO2" -o public/img/2.jpg || true
+          curl -sL -H "x-relay-key: $RELAY_KEY" "$PHOTO1" -o public/img/1.jpg || true
+          curl -sL -H "x-relay-key: $RELAY_KEY" "$PHOTO2" -o public/img/2.jpg || true
           ls -la public/img
       - name: Voice
+        if: steps.poll.outputs.has_job == 'true'
         run: |
           python3 -m pip install --quiet edge-tts || true
           case "$VOICE" in
@@ -874,6 +923,7 @@ jobs:
           fi
           ls -la *.mp3 || true
       - name: Voice Gemini
+        if: steps.poll.outputs.has_job == 'true'
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
@@ -933,13 +983,16 @@ jobs:
           ls -la v*.mp3 || true
           echo "gemini: voice=$VOICE v1=$([ -f v1.mp3 ] && echo yes || echo no) v2=$([ -f v2.mp3 ] && echo yes || echo no)" >> "$GITHUB_STEP_SUMMARY" || true
       - name: Render
+        if: steps.poll.outputs.has_job == 'true'
         run: npx remotion render src/index.ts Ad out.mp4 --props=props.json --codec=h264 --crf=22 --concurrency=2
       - name: Music
+        if: steps.poll.outputs.has_job == 'true'
         run: |
           if [ "$MUSIC" = "off" ]; then exit 0; fi
           ffmpeg -y -f lavfi -i "aevalsrc=0.10*sin(2*PI*196*t)+0.07*sin(2*PI*246.94*t)+0.06*sin(2*PI*293.66*t)+0.04*sin(2*PI*392*t):d=16:s=44100" -af "afade=t=in:st=0:d=1.2,afade=t=out:st=13:d=3,volume=0.55" -c:a aac -b:a 128k bed.m4a || true
           ls -la bed.m4a || true
       - name: Mux
+        if: steps.poll.outputs.has_job == 'true'
         run: |
           IDX=1
           INS=""
@@ -964,22 +1017,32 @@ jobs:
             cp out.mp4 final.mp4
           fi
           mkdir -p renders
-          cp final.mp4 "renders/${GITHUB_RUN_NUMBER}.mp4"
+          NAME="${JOB_ID:-$GITHUB_RUN_NUMBER}"
+          cp final.mp4 "renders/${NAME}.mp4"
           ls -la renders
       - name: Publish
+        if: steps.poll.outputs.has_job == 'true'
         run: |
           git config user.name "ad-studio-bot"
           git config user.email "actions@users.noreply.github.com"
           git add -f renders || true
-          git commit -m "render ${GITHUB_RUN_NUMBER}" || true
+          git commit -m "render ${JOB_ID:-$GITHUB_RUN_NUMBER}" || true
           for i in 1 2 3; do
             if git pull --rebase --autostash origin main && git push origin HEAD:main; then echo "pushed on try $i"; break; fi
             sleep 3
           done
           git log --oneline -1
       - name: Comment link
-        if: github.event_name == 'issues'
+        if: steps.poll.outputs.has_job == 'true' && github.event_name == 'issues'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh issue comment "${{ github.event.issue.number }}" --body "الفيديو جاهز: https://ahmedgamal-egx155.github.io/ad-studio/renders/${GITHUB_RUN_NUMBER}.mp4" || true
+          gh issue comment "${{ github.event.issue.number }}" --body "الفيديو جاهز: https://ahmedgamal-egx155.github.io/ad-studio/renders/${JOB_ID:-$GITHUB_RUN_NUMBER}.mp4" || true
+      - name: Ack relay
+        if: success() && steps.poll.outputs.has_job == 'true'
+        env:
+          WORKER_URL: ${{ vars.WORKER_URL }}
+          RELAY_KEY: ${{ secrets.RELAY_KEY }}
+        run: |
+          if [ -z "$WORKER_URL" ] || [ -z "$JOB_ID" ]; then echo "nothing to ack"; exit 0; fi
+          curl -s -X POST -H "x-relay-key: $RELAY_KEY" "$WORKER_URL/ack/$JOB_ID" || true
