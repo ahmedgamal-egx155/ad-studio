@@ -869,15 +869,14 @@ jobs:
           esac
           if [ -z "$GEMINI_API_KEY" ]; then echo "no GEMINI_API_KEY secret; skipping"; exit 0; fi
           export GV="${VOICE#gemini-}"
-          export T1="$TEXT1"
-          export T2="$TEXT2"
+          export SCRIPT="$TEXT1. $TEXT2"
           python3 - <<'PY'
           import os, base64, json, urllib.request
           key = os.environ["GEMINI_API_KEY"]
           voice = os.environ["GV"]
-          for i, text in ((1, os.environ["T1"]), (2, os.environ["T2"])):
-              if not text.strip():
-                  continue
+          text = os.environ["SCRIPT"].strip()
+          models = ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts", "gemini-2.5-flash-preview-tts"]
+          for m in models:
               body = json.dumps({
                   "contents": [{"parts": [{"text": text}]}],
                   "generationConfig": {
@@ -885,27 +884,33 @@ jobs:
                       "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}},
                   },
               }).encode()
-              url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-tts:generateContent?key=" + key
+              url = "https://generativelanguage.googleapis.com/v1beta/models/" + m + ":generateContent?key=" + key
               req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"})
               try:
-                  with urllib.request.urlopen(req, timeout=180) as r:
+                  with urllib.request.urlopen(req, timeout=240) as r:
                       data = json.load(r)
                   part = data["candidates"][0]["content"]["parts"][0]["inlineData"]
                   raw = base64.b64decode(part["data"])
-                  open(f"g{i}.bin", "wb").write(raw)
-                  print(i, part.get("mimeType"), len(raw))
+                  open("g1.bin", "wb").write(raw)
+                  print("ok", m, part.get("mimeType"), len(raw))
+                  break
               except Exception as e:
-                  print("tts error", i, e)
+                  print("tts error", m, e)
           PY
-          for i in 1 2; do
-            if [ -f "g$i.bin" ]; then
-              if [ "$(head -c 4 g$i.bin)" = "RIFF" ]; then
-                ffmpeg -y -i "g$i.bin" -ar 24000 "v$i.mp3" || true
-              else
-                ffmpeg -y -f s16le -ar 24000 -ac 1 -i "g$i.bin" "v$i.mp3" || true
-              fi
+          rm -f v1.mp3 v2.mp3
+          if [ -f g1.bin ]; then
+            if [ "$(head -c 4 g1.bin)" = "RIFF" ]; then
+              ffmpeg -y -i g1.bin -ar 24000 v1.mp3 || true
+            else
+              ffmpeg -y -f s16le -ar 24000 -ac 1 -i g1.bin v1.mp3 || true
             fi
-          done
+          fi
+          if [ ! -f v1.mp3 ]; then
+            echo "gemini failed; falling back to Edge Salma"
+            python3 -m pip install --quiet edge-tts || true
+            python3 -m edge_tts --voice ar-EG-SalmaNeural --text "$TEXT1" --write-media v1.mp3 || true
+            python3 -m edge_tts --voice ar-EG-SalmaNeural --text "$TEXT2" --write-media v2.mp3 || true
+          fi
           ls -la v*.mp3 || true
       - name: Render
         run: npx remotion render src/index.ts Ad out.mp4 --props=props.json --codec=h264 --crf=22 --concurrency=2
