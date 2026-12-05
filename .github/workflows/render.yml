@@ -50,8 +50,12 @@ jobs:
           RELAY_KEY: ${{ secrets.RELAY_KEY }}
         run: |
           echo "has_job=false" >> "$GITHUB_OUTPUT"
-          if [ "$EVENT_NAME" != "schedule" ]; then echo "not a schedule run"; echo "has_job=true" >> "$GITHUB_OUTPUT"; exit 0; fi
-          if [ -z "$WORKER_URL" ]; then echo "no WORKER_URL"; exit 0; fi
+          if [ "$EVENT_NAME" = "issues" ]; then echo "issue run"; echo "has_job=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [ -z "$WORKER_URL" ]; then
+            echo "no WORKER_URL"
+            if [ "$EVENT_NAME" = "workflow_dispatch" ]; then echo "has_job=true" >> "$GITHUB_OUTPUT"; fi
+            exit 0
+          fi
           curl -s -H "x-relay-key: $RELAY_KEY" "$WORKER_URL/queue" -o queue.json || exit 0
           python3 - <<'PY'
           import json, os
@@ -75,6 +79,10 @@ jobs:
               f.write('has_job=true\n')
           PY
           if [ -f job_id.txt ]; then echo "JOB_ID=$(cat job_id.txt)" >> "$GITHUB_ENV"; echo "has_job=true" >> "$GITHUB_OUTPUT"; fi
+          if [ ! -f job_id.txt ] && [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            echo "no relay job queued; rendering from the manual inputs"
+            echo "has_job=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/checkout@v4
         with:
           clean: false
