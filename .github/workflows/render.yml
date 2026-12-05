@@ -101,6 +101,17 @@ jobs:
           BODY: ${{ github.event.issue.body }}
           EVENT_NAME: ${{ github.event_name }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          INPUT_BRAND: ${{ inputs.brand }}
+          INPUT_PHONE: ${{ inputs.phone }}
+          INPUT_TAGLINE: ${{ inputs.tagline }}
+          INPUT_CTA: ${{ inputs.cta }}
+          INPUT_STYLE: ${{ inputs.style }}
+          INPUT_VOICE: ${{ inputs.voice }}
+          INPUT_MUSIC: ${{ inputs.music }}
+          INPUT_TEXT1: ${{ inputs.text1 }}
+          INPUT_TEXT2: ${{ inputs.text2 }}
+          INPUT_PHOTO1: ${{ inputs.photo1 }}
+          INPUT_PHOTO2: ${{ inputs.photo2 }}
       - name: Write engine
         run: |
           cat > package.json <<'FILE_EOF'
