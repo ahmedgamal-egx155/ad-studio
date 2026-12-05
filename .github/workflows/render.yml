@@ -41,8 +41,6 @@ jobs:
         with:
           node-version: '20'
       - name: Resolve request
-        env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           echo "diag: voice=$INPUT_VOICE secret=${GEMINI_API_KEY:+present}" >> "$GITHUB_STEP_SUMMARY" || true
           if [ "$EVENT_NAME" = "issues" ]; then printf '%s' "$BODY" > body.txt; fi
@@ -102,6 +100,7 @@ jobs:
         env:
           BODY: ${{ github.event.issue.body }}
           EVENT_NAME: ${{ github.event_name }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       - name: Write engine
         run: |
           cat > package.json <<'FILE_EOF'
