@@ -907,6 +907,11 @@ jobs:
                   raw = base64.b64decode(part["data"])
                   open("g1.bin", "wb").write(raw)
                   print("ok", m, part.get("mimeType"), len(raw))
+                  try:
+                      open(os.environ.get("GITHUB_STEP_SUMMARY", "summary.md"), "a").write(
+                          "gemini model: " + m + " mime=" + str(part.get("mimeType")) + " bytes=" + str(len(raw)) + "\n")
+                  except Exception:
+                      pass
                   break
               except Exception as e:
                   print("tts error", m, e)
