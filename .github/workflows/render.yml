@@ -812,7 +812,8 @@ jobs:
       - name: Fonts
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq fonts-noto-core fonts-noto-extra || true
+          sudo apt-get install -y -qq ffmpeg fonts-noto-core fonts-noto-extra || true
+          ffmpeg -version | head -1
           mkdir -p public/fonts
           cp /usr/share/fonts/truetype/noto/NotoSansArabic-Bold.ttf public/fonts/ 2>/dev/null || true
           cp /usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf public/fonts/ 2>/dev/null || true
