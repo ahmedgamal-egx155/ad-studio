@@ -861,18 +861,32 @@ jobs:
           ls -la *.mp3 || true
       - name: Render
         run: npx remotion render src/index.ts Ad out.mp4 --props=props.json --codec=h264 --crf=22 --concurrency=2
+      - name: Music
+        run: |
+          if [ "$MUSIC" = "off" ]; then exit 0; fi
+          ffmpeg -y -f lavfi -i "aevalsrc=0.10*sin(2*PI*196*t)+0.07*sin(2*PI*246.94*t)+0.06*sin(2*PI*293.66*t)+0.04*sin(2*PI*392*t):d=16:s=44100" -af "afade=t=in:st=0:d=1.2,afade=t=out:st=13:d=3,volume=0.55" -c:a aac -b:a 128k bed.m4a || true
+          ls -la bed.m4a || true
       - name: Mux
         run: |
-          ARGS="-y -i out.mp4"
-          F=""
-          N=1
+          IDX=1
+          INS=""
+          FG=""
+          MIX=""
+          if [ -f bed.m4a ]; then INS="$INS -stream_loop -1 -i bed.m4a"; FG="$FG[$IDX:a]volume=0.20[bed];"; MIX="$MIX[bed]"; IDX=$((IDX+1)); fi
+          K=0
           for f in v1.mp3 v2.mp3; do
-            if [ -f "$f" ]; then ARGS="$ARGS -i $f"; F="$F[$N:a]volume=1.0[a$N];"; N=$((N+1)); fi
+            if [ -f "$f" ]; then
+              MS=$(( (74 + K*80) * 1000 / 30 ))
+              INS="$INS -i $f"
+              FG="$FG[$IDX:a]adelay=${MS}|${MS},volume=1.0[v$K];"
+              MIX="$MIX[v$K]"
+              IDX=$((IDX+1))
+              K=$((K+1))
+            fi
           done
-          if [ "$N" -gt 1 ]; then
-            L=""
-            for i in $(seq 1 $((N-1))); do L="$L[a$i]"; done
-            ffmpeg $ARGS -filter_complex "$F$L amix=inputs=$((N-1)):duration=longest:normalize=0[aout]" -map 0:v -map "[aout]" -c:v copy -c:a aac -b:a 160k -shortest final.mp4
+          if [ -n "$MIX" ]; then
+            FG="$FG${MIX}amix=inputs=${IDX}:duration=longest:normalize=0,apad[aout]"
+            ffmpeg -y -i out.mp4 $INS -filter_complex "$FG" -map 0:v -map "[aout]" -c:v copy -c:a aac -b:a 160k -shortest final.mp4
           else
             cp out.mp4 final.mp4
           fi
