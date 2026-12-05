@@ -72,14 +72,15 @@ jobs:
           for k in ('brand','phone','tagline','cta','style','voice','music','text1','text2','photo1','photo2'):
               v = j.get(k)
               if v: lines.append('%s: %s' % (k, v))
-          open('body.txt','w',encoding='utf-8').write('\n'.join(lines))
-          open('job_id.txt','w').write(j['id'])
+          tmp = os.environ.get('RUNNER_TEMP') or '.'
+          open(os.path.join(tmp,'body.txt'),'w',encoding='utf-8').write('\n'.join(lines))
+          open(os.path.join(tmp,'job_id.txt'),'w').write(j['id'])
           print('picked job', j['id'])
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:
               f.write('has_job=true\n')
           PY
-          if [ -f job_id.txt ]; then echo "JOB_ID=$(cat job_id.txt)" >> "$GITHUB_ENV"; echo "has_job=true" >> "$GITHUB_OUTPUT"; fi
-          if [ ! -f job_id.txt ] && [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+          if [ -f "${RUNNER_TEMP:-.}/job_id.txt" ]; then echo "JOB_ID=$(cat "${RUNNER_TEMP:-.}/job_id.txt")" >> "$GITHUB_ENV"; echo "has_job=true" >> "$GITHUB_OUTPUT"; fi
+          if [ ! -f "${RUNNER_TEMP:-.}/job_id.txt" ] && [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             echo "no relay job queued; rendering from the manual inputs"
             echo "has_job=true" >> "$GITHUB_OUTPUT"
           fi
@@ -93,6 +94,7 @@ jobs:
         if: steps.poll.outputs.has_job == 'true'
         run: |
           echo "diag: voice=$INPUT_VOICE secret=${GEMINI_API_KEY:+present}" >> "$GITHUB_STEP_SUMMARY" || true
+          if [ -f "${RUNNER_TEMP:-.}/body.txt" ]; then cp "${RUNNER_TEMP:-.}/body.txt" body.txt; echo "body: restored from relay ($(wc -l < body.txt) lines)" >> "$GITHUB_STEP_SUMMARY" || true; fi
           if [ "$EVENT_NAME" = "issues" ]; then printf '%s' "$BODY" > body.txt; fi
           cat > parse.py <<'PY_EOF'
           import os, re, sys
@@ -913,8 +915,13 @@ jobs:
           console.log('scenes', scenes.length);
           JS_EOF
           node mk.js "$BRAND" "$PHONE" "$TAGLINE" "$CTA" "$STYLE" "$VOICE" "$MUSIC" "$TEXT1" "$PHOTO1" "$TEXT2" "$PHOTO2"
-          curl -sL -H "x-relay-key: $RELAY_KEY" "$PHOTO1" -o public/img/1.jpg || true
-          curl -sL -H "x-relay-key: $RELAY_KEY" "$PHOTO2" -o public/img/2.jpg || true
+          C1=$(curl -sL -o public/img/1.jpg -w '%{http_code}' -H "x-relay-key: $RELAY_KEY" "$PHOTO1" || echo ERR)
+          C2=$(curl -sL -o public/img/2.jpg -w '%{http_code}' -H "x-relay-key: $RELAY_KEY" "$PHOTO2" || echo ERR)
+          {
+            echo "photo1: code=$C1 size=$(stat -c%s public/img/1.jpg 2>/dev/null || echo 0) head=$(head -c3 public/img/1.jpg | od -An -tx1 | tr -d ' \n')"
+            echo "photo2: code=$C2 size=$(stat -c%s public/img/2.jpg 2>/dev/null || echo 0) head=$(head -c3 public/img/2.jpg | od -An -tx1 | tr -d ' \n')"
+            echo "voice env: $VOICE"
+          } >> "$GITHUB_STEP_SUMMARY" || true
           ls -la public/img
       - name: Voice
         if: steps.poll.outputs.has_job == 'true'
