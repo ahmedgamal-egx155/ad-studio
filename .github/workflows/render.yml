@@ -56,7 +56,15 @@ jobs:
             if [ "$EVENT_NAME" = "workflow_dispatch" ]; then echo "has_job=true" >> "$GITHUB_OUTPUT"; fi
             exit 0
           fi
-          curl -s -H "x-relay-key: $RELAY_KEY" "$WORKER_URL/queue" -o queue.json || exit 0
+          ATT=0
+          CODE=000
+          while [ $ATT -lt 5 ]; do
+            CODE=$(curl -s -o queue.json -w '%{http_code}' -H "x-relay-key: $RELAY_KEY" "$WORKER_URL/queue" || echo ERR)
+            if [ "$CODE" = "200" ]; then break; fi
+            ATT=$((ATT+1))
+            sleep 12
+          done
+          echo "queue: code=$CODE attempts=$ATT body=$(head -c 200 queue.json 2>/dev/null | tr -d '\n')" >> "$GITHUB_STEP_SUMMARY" || true
           python3 - <<'PY'
           import json, os
           try:
