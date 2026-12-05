@@ -82,7 +82,7 @@ jobs:
 
           if style not in ('elegant', 'energetic', 'realestate', 'sale'):
               style = 'elegant'
-          if voice not in ('salma', 'shakir', 'none'):
+          if voice not in ('salma', 'shakir', 'none') and not voice.startswith('gemini-'):
               voice = 'salma'
 
           with open('resolved.env', 'w', encoding='utf-8') as f:
