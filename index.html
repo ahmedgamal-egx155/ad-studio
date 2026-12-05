@@ -2,108 +2,335 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
 <title>صانع الإعلانات</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap" rel="stylesheet">
 <style>
-  :root { --gold:#E8B75A; --ink:#0B0907; --card:#15110D; --line:rgba(232,183,90,.22); --text:#F8F1E5; --dim:#B9AC98; }
-  * { box-sizing:border-box; }
-  body { margin:0; background:var(--ink); color:var(--text); font-family:"Noto Sans Arabic","Segoe UI",Tahoma,sans-serif; }
-  .wrap { max-width:560px; margin:0 auto; padding:22px 16px 60px; }
-  header { display:flex; align-items:center; gap:12px; margin-bottom:18px; }
-  .mark { width:44px; height:44px; border-radius:50%; border:2px solid var(--gold); display:flex; align-items:center; justify-content:center; color:var(--gold); font-weight:800; }
-  h1 { font-size:21px; margin:0; }
-  .sub { color:var(--dim); font-size:13px; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:18px; padding:16px; margin-bottom:14px; }
-  label { display:block; font-size:13px; color:var(--dim); margin:10px 0 6px; }
-  input, textarea, select { width:100%; background:#0F0C09; color:var(--text); border:1px solid rgba(255,255,255,.1); border-radius:12px; padding:12px 14px; font-size:15px; font-family:inherit; }
-  .styles { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
-  .styles input { display:none; }
-  .styles label { margin:0; border:1px solid rgba(255,255,255,.12); border-radius:14px; padding:12px; cursor:pointer; color:var(--text); font-size:14px; background:#0F0C09; }
-  .styles label small { display:block; color:var(--dim); font-size:11px; margin-top:3px; }
-  .styles input:checked + label { border-color:var(--gold); background:rgba(232,183,90,.1); }
-  .row { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
-  button { width:100%; padding:16px; border:none; border-radius:16px; font-size:17px; font-weight:700; font-family:inherit; background:linear-gradient(180deg,#F6DCA6,#E8B75A); color:#241503; margin-top:6px; cursor:pointer; }
-  .note { font-size:12px; color:var(--dim); line-height:1.7; margin-top:12px; }
-  .out { display:none; margin-top:14px; padding:14px; border:1px solid var(--line); border-radius:14px; background:#0F0C09; }
-  a.go { display:block; text-align:center; margin-top:10px; padding:14px; border-radius:14px; background:var(--gold); color:#241503; text-decoration:none; font-weight:700; }
-  code { background:#000; padding:2px 6px; border-radius:6px; font-size:12px; }
+  :root{--ink:#0b0b0d;--card:#15151a;--line:#2a2a33;--text:#f3f1ec;--muted:#9a968c;--gold:#e8c07d;--gold2:#f6dfae;--ok:#57d38c;}
+  *{box-sizing:border-box}
+  body{margin:0;background:radial-gradient(1200px 600px at 50% -10%,#1c1a16,#0b0b0d 60%);color:var(--text);font-family:"Cairo","Segoe UI",Tahoma,sans-serif;-webkit-text-size-adjust:100%}
+  .wrap{max-width:560px;margin:0 auto;padding:18px 16px 60px}
+  header{display:flex;align-items:center;gap:12px;margin:6px 0 18px}
+  .logo{width:46px;height:46px;border-radius:50%;border:1px solid #6b5730;display:grid;place-items:center;background:#1b1710;flex:0 0 auto}
+  .logo span{font-weight:900;color:var(--gold)}
+  h1{font-size:20px;margin:0;font-weight:900;letter-spacing:.2px}
+  .sub{color:var(--muted);font-size:12.5px;margin-top:2px}
+  .card{background:linear-gradient(180deg,#17171c,#121216);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:14px}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  label{display:block;font-size:12.5px;color:#cfc9bb;margin:8px 0 6px;font-weight:700}
+  input[type=text],select,textarea{width:100%;background:#0e0e12;border:1px solid var(--line);color:var(--text);border-radius:11px;padding:11px 12px;font-family:inherit;font-size:14.5px;outline:none}
+  input[type=text]:focus,select:focus{border-color:#6b5730}
+  .styles{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+  .style-btn{background:#0e0e12;border:1px solid var(--line);border-radius:12px;padding:11px 8px;text-align:center;cursor:pointer;color:var(--text);font-family:inherit;font-size:13.5px;line-height:1.35}
+  .style-btn b{display:block;font-size:14.5px;font-weight:800}
+  .style-btn small{color:var(--muted);font-size:11px}
+  .style-btn.on{border-color:var(--gold);background:linear-gradient(180deg,#2a2214,#1a150d);box-shadow:0 0 0 1px rgba(232,192,125,.25) inset}
+  .shots{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .shot{position:relative;border:1px dashed #3a3a44;border-radius:13px;height:132px;display:grid;place-items:center;overflow:hidden;background:#0e0e12;cursor:pointer}
+  .shot input{display:none}
+  .shot img{width:100%;height:100%;object-fit:cover;display:none}
+  .shot .hint{font-size:12px;color:var(--muted);text-align:center;padding:0 8px}
+  .go{width:100%;border:0;border-radius:14px;padding:16px;font-size:17px;font-weight:900;font-family:inherit;color:#20180a;background:linear-gradient(180deg,var(--gold2),var(--gold));cursor:pointer;margin-top:6px}
+  .go:disabled{opacity:.55}
+  .note{font-size:12px;color:var(--muted);text-align:center;margin-top:10px;line-height:1.6}
+  .steps{list-style:none;padding:0;margin:6px 0 0}
+  .steps li{display:flex;align-items:center;gap:10px;padding:9px 2px;font-size:14px;color:#8e8a80}
+  .steps li .dot{width:16px;height:16px;border-radius:50%;border:2px solid #3a3a44;flex:0 0 auto}
+  .steps li.active{color:var(--text)}
+  .steps li.active .dot{border-color:var(--gold);box-shadow:0 0 0 4px rgba(232,192,125,.12)}
+  .steps li.done{color:#cfc9bb}
+  .steps li.done .dot{background:var(--ok);border-color:var(--ok)}
+  .bar{height:6px;border-radius:6px;background:#1d1d24;overflow:hidden;margin-top:12px}
+  .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--gold),var(--gold2));transition:width .5s}
+  video{width:100%;border-radius:14px;background:#000;margin-top:10px}
+  .dl{display:block;text-align:center;margin-top:10px;padding:14px;border-radius:13px;background:#1d1d24;border:1px solid var(--line);color:var(--gold2);text-decoration:none;font-weight:800}
+  .err{color:#ff9a8b;font-size:13px;margin-top:10px;line-height:1.6}
+  .hidden{display:none}
+  .fallback{font-size:12px;color:var(--muted);text-align:center;margin-top:14px}
+  .fallback a{color:#b9a67f}
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
-    <div class="mark">ن</div>
-    <div><h1>صانع الإعلانات</h1><div class="sub">اكتب واختار، والفيديو يترندر على GitHub مجانًا</div></div>
+    <div class="logo"><span>ق</span></div>
+    <div>
+      <h1>صانع الإعلانات</h1>
+      <div class="sub">اكتب، اختار ستايل وصوت، وزر واحد يطلعلك الفيديو</div>
+    </div>
   </header>
 
   <form id="f">
     <div class="card">
       <label>اسم البراند</label>
-      <input name="brand" value="قهوة النخبة" required />
+      <input type="text" name="brand" value="قهوة النخبة" required />
       <div class="row">
-        <div><label>رقم التليفون</label><input name="phone" value="0100 123 4567" /></div>
-        <div><label>زر الطلب</label><input name="cta" value="اطلب دلوقتي" /></div>
+        <div><label>رقم التليفون</label><input type="text" name="phone" value="0100 123 4567" inputmode="tel" /></div>
+        <div><label>زر الطلب</label><input type="text" name="cta" value="اطلب دلوقتي" /></div>
       </div>
       <label>جملة تعريفية</label>
-      <input name="tagline" value="بن مختار يدويًا • تحميص طازج يوميًا" />
+      <input type="text" name="tagline" value="بن مختار يدويًا" />
+      <label>سطر المشهد الأول</label>
+      <input type="text" name="text1" value="إسبريسو مضبوط كل يوم" />
+      <label>سطر المشهد التاني</label>
+      <input type="text" name="text2" value="حبوب مختارة من أفضل المزارع" />
     </div>
 
     <div class="card">
       <label>الستايل</label>
-      <div class="styles">
-        <input type="radio" id="s1" name="style" value="elegant" checked /><label for="s1">راقي<small>كافيهات ومطاعم</small></label>
-        <input type="radio" id="s2" name="style" value="energetic" /><label for="s2">حماسي<small>جيم وعروض</small></label>
-        <input type="radio" id="s3" name="style" value="realestate" /><label for="s3">عقاري<small>شقق وعيادات</small></label>
-        <input type="radio" id="s4" name="style" value="sale" /><label for="s4">خصومات<small>سيل</small></label>
+      <div class="styles" id="styles">
+        <button type="button" class="style-btn on" data-v="elegant"><b>راقي</b><small>كافيهات ومطاعم</small></button>
+        <button type="button" class="style-btn" data-v="energetic"><b>حماسي</b><small>جيم وعروض</small></button>
+        <button type="button" class="style-btn" data-v="realestate"><b>عقاري</b><small>شقق ووحدات</small></button>
+        <button type="button" class="style-btn" data-v="sale"><b>خصومات</b><small>سيل</small></button>
       </div>
       <div class="row">
-        <div><label>الصوت</label>
-          <select name="voice"><option value="salma">سلمى (Edge مجاني)</option><option value="shakir">شاكر (Edge مجاني)</option><option value="gemini-kore">Gemini Kore (أنثى – رصين)</option><option value="gemini-charon">Gemini Charon (ذكر – معلوماتي)</option><option value="gemini-orus">Gemini Orus (ذكر – رصين)</option><option value="gemini-fenrir">Gemini Fenrir (ذكر – متحمس)</option><option value="gemini-algieba">Gemini Algieba (ذكر – ناعم)</option><option value="gemini-zephyr">Gemini Zephyr (أنثى – مشرق)</option><option value="none">بدون</option></select>
+        <div>
+          <label>الصوت</label>
+          <select name="voice">
+            <option value="gemini-kore">Gemini Kore (أنثى – رصين)</option>
+            <option value="gemini-zephyr">Gemini Zephyr (أنثى – مشرق)</option>
+            <option value="gemini-charon">Gemini Charon (ذكر – معلوماتي)</option>
+            <option value="gemini-orus">Gemini Orus (ذكر – رصين)</option>
+            <option value="gemini-fenrir">Gemini Fenrir (ذكر – متحمس)</option>
+            <option value="gemini-algieba">Gemini Algieba (ذكر – ناعم)</option>
+            <option value="salma">سلمى (Edge مجاني)</option>
+            <option value="shakir">شاكر (Edge مجاني)</option>
+            <option value="none">بدون صوت</option>
+          </select>
         </div>
-        <div><label>الموسيقى</label>
+        <div>
+          <label>الموسيقى</label>
           <select name="music"><option value="on">موسيقى خفيفة</option><option value="off">بدون</option></select>
         </div>
       </div>
     </div>
 
     <div class="card">
-      <label>المشهد ١</label>
-      <input name="text1" value="إسبريسو مضبوط كل يوم" />
-      <label>المشهد ٢</label>
-      <input name="text2" value="حبوب مختارة من أفضل المزارع" />
-      <div class="note">الصور: هترفقها في الطلب اللي هيفتح (٢ صور بالترتيب). أو تحط لينك صورة في الخانة دي:</div>
-      <input name="photo1" placeholder="لينك صورة المشهد ١ (اختياري)" />
-      <input name="photo2" placeholder="لينك صورة المشهد ٢ (اختياري)" style="margin-top:8px" />
-    </div>
-
-    <button type="submit">افتح الطلب وجهّز الفيديو</button>
-    <div class="note">
-      الخطوات: دوس الزرار → هيفتح طلب جديد على GitHub وفيه كل بياناتك → ارفق صورتين → دوس Submit.
-      بعد دقيقة أو دقيقتين الفيديو بيظهر في <code>renders</code> وفي تعليق على الطلب.
-    </div>
-
-    <div class="out" id="out">
-      <a class="go" id="go" target="_blank" rel="noopener">افتح الطلب على GitHub</a>
+      <label>الصور (اختياري، صورتين)</label>
+      <div class="shots">
+        <label class="shot"><input type="file" accept="image/*" data-n="1" /><img alt="" /><span class="hint">صورة المشهد 1</span></label>
+        <label class="shot"><input type="file" accept="image/*" data-n="2" /><img alt="" /><span class="hint">صورة المشهد 2</span></label>
+      </div>
+      <button class="go" id="go" type="submit">اعمل الفيديو دلوقتي</button>
+      <div class="note" id="note">الفيديو بياخد من دقيقة لتلاتة. سيب الصفحة مفتوحة وهيظهر هنا لما يخلص.</div>
+      <div class="err hidden" id="err"></div>
     </div>
   </form>
+
+  <div class="card hidden" id="progress">
+    <label style="margin-top:0">حالة الفيديو</label>
+    <ul class="steps" id="steps">
+      <li data-s="sent"><span class="dot"></span> تم إرسال الطلب</li>
+      <li data-s="queued"><span class="dot"></span> مستني دوره في الطابور</li>
+      <li data-s="rendering"><span class="dot"></span> بيترندر</li>
+      <li data-s="done"><span class="dot"></span> جاهز</li>
+    </ul>
+    <div class="bar"><i id="bar"></i></div>
+    <div class="note" id="elapsed"></div>
+  </div>
+
+  <div class="card hidden" id="result">
+    <label style="margin-top:0">الفيديو جاهز</label>
+    <video id="vid" controls playsinline preload="metadata"></video>
+    <a class="dl" id="dl" download>نزّل الفيديو على موبايلك</a>
+    <button class="go" id="again" type="button" style="margin-top:12px">اعمل فيديو تاني</button>
+  </div>
+
+  <div class="fallback" id="fallback">
+    لو حصلت مشكلة في التحميل، <a id="ghlink" href="#">ابعت الطلب من هنا</a>
+  </div>
 </div>
 
 <script>
-const OWNER = 'ahmedgamal-egx155', REPO = 'ad-studio';
-const f = document.getElementById('f'), out = document.getElementById('out'), go = document.getElementById('go');
-f.addEventListener('submit', (e) => {
-  e.preventDefault();
-  const d = new FormData(f);
-  const lines = [];
-  for (const k of ['brand','phone','tagline','cta','style','voice','music','text1','text2','photo1','photo2']) {
-    const v = (d.get(k) || '').toString().trim();
-    if (v) lines.push(k + ': ' + v);
+const WORKER_URL = "https://ad-studio-relay.ahmedgamal155199.workers.dev";
+const PASS_STORE = "adstudio_pass";
+function ownerPass(ask) {
+  let v = localStorage.getItem(PASS_STORE) || "";
+  if (!v && ask) {
+    v = (prompt("اكتب كود الدخول (هيتحفظ على الموبايل مرة واحدة)") || "").trim();
+    if (v) localStorage.setItem(PASS_STORE, v);
   }
-  const title = 'إعلان: ' + (d.get('brand') || '');
-  const url = 'https://github.com/' + OWNER + '/' + REPO + '/issues/new?title=' + encodeURIComponent(title) + '&body=' + encodeURIComponent(lines.join('\n'));
-  go.href = url;
-  out.style.display = 'block';
-  go.scrollIntoView({behavior:'smooth', block:'center'});
+  return v;
+}
+const PAGES = "https://ahmedgamal-egx155.github.io/ad-studio";
+const GH = "https://github.com/ahmedgamal-egx155/ad-studio/issues/new";
+
+const f = document.getElementById('f');
+const go = document.getElementById('go');
+const err = document.getElementById('err');
+const note = document.getElementById('note');
+const progress = document.getElementById('progress');
+const result = document.getElementById('result');
+const bar = document.getElementById('bar');
+const elapsedEl = document.getElementById('elapsed');
+const steps = [...document.querySelectorAll('#steps li')];
+const files = {1:null, 2:null};
+let style = 'elegant';
+
+document.querySelectorAll('.style-btn').forEach(b => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('.style-btn').forEach(x => x.classList.remove('on'));
+    b.classList.add('on');
+    style = b.dataset.v;
+  });
+});
+
+document.querySelectorAll('.shot input').forEach(inp => {
+  inp.addEventListener('change', async () => {
+    const file = inp.files && inp.files[0];
+    if (!file) return;
+    const n = inp.dataset.n;
+    const img = inp.parentElement.querySelector('img');
+    const hint = inp.parentElement.querySelector('.hint');
+    img.src = URL.createObjectURL(file);
+    img.style.display = 'block';
+    hint.style.display = 'none';
+    files[n] = await shrink(file);
+  });
+});
+
+function shrink(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const im = new Image();
+    im.onload = () => {
+      const maxW = 1080, maxH = 1920;
+      let w = im.width, h = im.height;
+      const r = Math.min(maxW / w, maxH / h, 1);
+      w = Math.round(w * r); h = Math.round(h * r);
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      c.getContext('2d').drawImage(im, 0, 0, w, h);
+      const data = c.toDataURL('image/jpeg', 0.82).split(',')[1];
+      URL.revokeObjectURL(url);
+      resolve({ mime: 'image/jpeg', b64: data });
+    };
+    im.onerror = reject;
+    im.src = url;
+  });
+}
+
+function setStep(name, doneUpTo) {
+  steps.forEach(li => {
+    const s = li.dataset.s;
+    li.classList.toggle('done', doneUpTo.includes(s));
+    li.classList.toggle('active', s === name);
+  });
+  const map = { sent: 12, queued: 30, rendering: 65, done: 100 };
+  bar.style.width = (map[name] || 5) + '%';
+}
+
+function showErr(msg) {
+  err.textContent = msg;
+  err.classList.remove('hidden');
+}
+
+async function headOk(url) {
+  try {
+    const r = await fetch(url + '?t=' + Date.now(), { method: 'HEAD', cache: 'no-store' });
+    return r.ok;
+  } catch (e) { return false; }
+}
+
+f.addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  err.classList.add('hidden');
+  const fd = new FormData(f);
+  const payload = {
+    brand: fd.get('brand'), phone: fd.get('phone'), cta: fd.get('cta'),
+    tagline: fd.get('tagline'), text1: fd.get('text1'), text2: fd.get('text2'),
+    style, voice: fd.get('voice'), music: fd.get('music'),
+    photos: [files[1], files[2]].filter(Boolean),
+  };
+
+  go.disabled = true;
+  note.classList.add('hidden');
+  result.classList.add('hidden');
+  progress.classList.remove('hidden');
+  setStep('sent', ['sent']);
+
+  const pass = ownerPass(true);
+  if (!pass) { progress.classList.add('hidden'); go.disabled = false; note.classList.remove('hidden'); showErr('محتاج كود الدخول الأول.'); return; }
+
+  let id;
+  try {
+    const r = await fetch(WORKER_URL + '/render', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-owner-key': pass },
+      body: JSON.stringify(payload),
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok || !data.id) throw new Error(data.error || ('HTTP ' + r.status));
+    id = data.id;
+  } catch (e) {
+    progress.classList.add('hidden');
+    go.disabled = false;
+    note.classList.remove('hidden');
+    showErr('مش قادر أبعت الطلب دلوقتي (' + e.message + '). جرب تاني، أو استخدم اللينك اللي تحت.');
+    return;
+  }
+
+  setStep('queued', ['sent', 'queued']);
+  const started = Date.now();
+  const mp4 = PAGES + '/renders/' + id + '.mp4';
+  let polls = 0;
+
+  const timer = setInterval(async () => {
+    polls++;
+    const secs = Math.round((Date.now() - started) / 1000);
+    elapsedEl.textContent = 'مستنيين ' + secs + ' ثانية…';
+    if (secs > 90) setStep('rendering', ['sent', 'queued', 'rendering']);
+    const ok = await headOk(mp4);
+    if (ok) {
+      clearInterval(timer);
+      setStep('done', ['sent', 'queued', 'rendering', 'done']);
+      elapsedEl.textContent = 'خلص في ' + secs + ' ثانية';
+      const v = document.getElementById('vid');
+      v.src = mp4;
+      const dl = document.getElementById('dl');
+      dl.href = mp4;
+      dl.setAttribute('download', 'ad-' + id + '.mp4');
+      result.classList.remove('hidden');
+      progress.classList.add('hidden');
+      result.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      go.disabled = false;
+      return;
+    }
+    if (secs > 900) {
+      clearInterval(timer);
+      elapsedEl.textContent = '';
+      showErr('الطلب واخد وقت أطول من المتوقع. جرّب تحدّث الصفحة بعد شوية أو ابعت تاني.');
+      go.disabled = false;
+    }
+  }, 5000);
+});
+
+document.getElementById('again').addEventListener('click', () => {
+  result.classList.add('hidden');
+  progress.classList.add('hidden');
+  note.classList.remove('hidden');
+  f.scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
+
+// fallback link (old GitHub path) so the page still works if the relay is down
+const lines = () => {
+  const fd = new FormData(f);
+  const out = [];
+  ['brand','phone','tagline','cta','text1','text2'].forEach(k => {
+    const v = (fd.get(k) || '').toString().trim();
+    if (v) out.push(k + ': ' + v);
+  });
+  out.push('style: ' + style);
+  out.push('voice: ' + fd.get('voice'));
+  out.push('music: ' + fd.get('music'));
+  return out;
+};
+document.getElementById('ghlink').addEventListener('click', (e) => {
+  e.preventDefault();
+  const title = 'إعلان: ' + (new FormData(f).get('brand') || '');
+  window.open(GH + '?title=' + encodeURIComponent(title) + '&body=' + encodeURIComponent(lines().join('\n')), '_blank');
 });
 </script>
 </body>
