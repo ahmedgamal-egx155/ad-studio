@@ -113,6 +113,10 @@
         <label class="shot"><input type="file" accept="image/*" data-n="1" /><img alt="" /><span class="hint">صورة المشهد 1</span></label>
         <label class="shot"><input type="file" accept="image/*" data-n="2" /><img alt="" /><span class="hint">صورة المشهد 2</span></label>
       </div>
+      <label class="fld" style="display:block;margin:10px 0">
+        <span style="font-size:14px">كود الدخول (مرة واحدة، هيتحفظ على الموبايل)</span>
+        <input id="pass" name="pass" type="password" autocomplete="current-password" inputmode="text" style="width:100%;padding:12px;border-radius:12px;border:1px solid #ddd;font-size:16px" />
+      </label>
       <button class="go" id="go" type="submit">اعمل الفيديو دلوقتي</button>
       <div class="note" id="note">الفيديو بياخد من دقيقة لتلاتة. سيب الصفحة مفتوحة وهيظهر هنا لما يخلص.</div>
       <div class="err hidden" id="err"></div>
@@ -146,13 +150,12 @@
 <script>
 const WORKER_URL = "https://ad-studio-relay.ahmedgamal155199.workers.dev";
 const PASS_STORE = "adstudio_pass";
-function ownerPass(ask) {
-  let v = localStorage.getItem(PASS_STORE) || "";
-  if (!v && ask) {
-    v = (prompt("اكتب كود الدخول (هيتحفظ على الموبايل مرة واحدة)") || "").trim();
-    if (v) localStorage.setItem(PASS_STORE, v);
-  }
-  return v;
+const passEl = document.getElementById('pass');
+if (passEl) passEl.value = localStorage.getItem(PASS_STORE) || '';
+function ownerPass() {
+  const typed = passEl ? (passEl.value || '').trim() : '';
+  if (typed) { localStorage.setItem(PASS_STORE, typed); return typed; }
+  return localStorage.getItem(PASS_STORE) || '';
 }
 const PAGES = "https://ahmedgamal-egx155.github.io/ad-studio";
 const GH = "https://github.com/ahmedgamal-egx155/ad-studio/issues/new";
@@ -251,7 +254,7 @@ f.addEventListener('submit', async (ev) => {
   progress.classList.remove('hidden');
   setStep('sent', ['sent']);
 
-  const pass = ownerPass(true);
+  const pass = ownerPass();
   if (!pass) { progress.classList.add('hidden'); go.disabled = false; note.classList.remove('hidden'); showErr('محتاج كود الدخول الأول.'); return; }
 
   let id;
