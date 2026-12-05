@@ -1,0 +1,893 @@
+name: Render ad
+
+on:
+  workflow_dispatch:
+    inputs:
+      brand:
+        description: 'Brand name'
+        required: true
+        default: 'قهوة النخبة'
+      style:
+        description: 'elegant | energetic | realestate | sale'
+        required: true
+        default: 'elegant'
+      voice:
+        description: 'salma | shakir | none'
+        required: true
+        default: 'salma'
+      text1:
+        description: 'Scene 1 text'
+        required: false
+        default: 'إسبريسو مضبوط كل يوم'
+      text2:
+        description: 'Scene 2 text'
+        required: false
+        default: 'حبوب مختارة من أفضل المزارع'
+  issues:
+    types: [opened]
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Resolve request
+        run: |
+          if [ "$EVENT_NAME" = "issues" ]; then printf '%s' "$BODY" > body.txt; fi
+          cat > parse.py <<'PY_EOF'
+          import os, re, sys
+          body = ''
+          if os.path.exists('body.txt'):
+              body = open('body.txt', encoding='utf-8').read()
+
+          def field(key, default=''):
+              if body:
+                  m = re.search(r'^\s*' + key + r'\s*:\s*(.+)$', body, re.M | re.I)
+                  if m:
+                      return m.group(1).strip().strip('`')
+                  return ''
+              return os.environ.get('INPUT_' + key.upper(), default) or default
+
+          brand = field('brand', 'قهوة النخبة')
+          phone = field('phone', '0100 123 4567')
+          tagline = field('tagline', 'بن مختار يدويًا')
+          cta = field('cta', 'اطلب دلوقتي')
+          style = field('style', 'elegant').lower()
+          voice = field('voice', 'salma').lower()
+          music = field('music', 'on').lower()
+
+          urls = re.findall(r'https?://[^\s\)\]]+', body) if body else []
+          img = [u for u in urls if re.search(r'(\.jpg|\.jpeg|\.png|\.webp|user-attachments/assets)', u, re.I)]
+
+          t1 = field('text1', 'إسبريسو مضبوط كل يوم')
+          t2 = field('text2', 'حبوب مختارة من أفضل المزارع')
+          p1 = field('photo1', '')
+          p2 = field('photo2', '')
+          if not p1 and img:
+              p1 = img[0]
+          if not p2 and len(img) > 1:
+              p2 = img[1]
+          if not p1:
+              p1 = 'https://picsum.photos/1080/1920?random=1'
+          if not p2:
+              p2 = 'https://picsum.photos/1080/1920?random=2'
+
+          if style not in ('elegant', 'energetic', 'realestate', 'sale'):
+              style = 'elegant'
+          if voice not in ('salma', 'shakir', 'none'):
+              voice = 'salma'
+
+          with open('resolved.env', 'w', encoding='utf-8') as f:
+              for k, v in [('BRAND', brand), ('PHONE', phone), ('TAGLINE', tagline), ('CTA', cta),
+                           ('STYLE', style), ('VOICE', voice), ('MUSIC', music),
+                           ('TEXT1', t1), ('TEXT2', t2), ('PHOTO1', p1), ('PHOTO2', p2)]:
+                  v = v.replace('\n', ' ').replace('"', "'")
+                  f.write('%s=%s\n' % (k, v))
+          print('resolved', brand, style, voice)
+          PY_EOF
+          python3 parse.py
+          cat resolved.env >> $GITHUB_ENV
+        env:
+          BODY: ${{ github.event.issue.body }}
+          EVENT_NAME: ${{ github.event_name }}
+      - name: Write engine
+        run: |
+          cat > package.json <<'FILE_EOF'
+          {
+            "name": "ad-studio",
+            "private": true,
+            "version": "1.0.0",
+            "dependencies": {
+              "@remotion/cli": "4.0.548",
+              "react": "19.3.1",
+              "react-dom": "19.3.1",
+              "remotion": "4.0.548"
+            },
+            "devDependencies": {
+              "typescript": "5.6.3",
+              "@types/react": "19.0.0"
+            }
+          }
+          FILE_EOF
+          cat > tsconfig.json <<'FILE_EOF'
+          {
+            "compilerOptions": {
+              "target": "ES2020",
+              "module": "ESNext",
+              "jsx": "react-jsx",
+              "moduleResolution": "bundler",
+              "esModuleInterop": true,
+              "skipLibCheck": true,
+              "strict": false,
+              "noEmit": true,
+              "lib": ["DOM", "ES2020"]
+            },
+            "include": ["src", "remotion.config.ts"]
+          }
+          FILE_EOF
+          cat > remotion.config.ts <<'FILE_EOF'
+          import {Config} from '@remotion/cli/config';
+
+          Config.setVideoImageFormat('jpeg');
+          Config.setChromiumOpenGlRenderer('swangle');
+          Config.setConcurrency(1);
+          Config.setCodec('h264');
+          Config.setCrf(20);
+          FILE_EOF
+          mkdir -p src
+          cat > src/index.ts <<'FILE_EOF'
+          import {registerRoot} from 'remotion';
+          import {RemotionRoot} from './Root';
+
+          registerRoot(RemotionRoot);
+          FILE_EOF
+          mkdir -p src
+          cat > src/Root.tsx <<'FILE_EOF'
+          import React from 'react';
+          import {Composition} from 'remotion';
+          import {Ad, AdProps, totalFramesFor} from './Ad';
+
+          const defaults: AdProps = {
+            brand: 'قهوة النخبة',
+            phone: '0100 123 4567',
+            tagline: 'بن مختار يدويًا • تحميص طازج يوميًا',
+            cta: 'اطلب دلوقتي',
+            style: 'elegant',
+            scenes: [
+              {photo: 'img/latte.jpg', text: 'إسبريسو مضبوط كل يوم', sub: 'من ٧ الصبح'},
+              {photo: 'img/beans.jpg', text: 'حبوب مختارة من أفضل المزارع'},
+            ],
+          };
+
+          export const RemotionRoot: React.FC = () => {
+            return (
+              <Composition
+                id="Ad"
+                component={Ad}
+                durationInFrames={totalFramesFor(defaults.scenes.length)}
+                fps={30}
+                width={1080}
+                height={1920}
+                defaultProps={defaults}
+                calculateMetadata={({props}: {props: AdProps}) => ({
+                  durationInFrames: totalFramesFor((props.scenes ?? []).length, props.sceneFrames),
+                  props,
+                })}
+              />
+            );
+          };
+          FILE_EOF
+          mkdir -p src
+          cat > src/fonts.ts <<'FILE_EOF'
+          import {continueRender, delayRender, staticFile} from 'remotion';
+          import {useEffect, useState} from 'react';
+
+          const load = async (family: string, file: string) => {
+            const face = new FontFace(family, `url(${staticFile(file)})`);
+            await face.load();
+            (document as any).fonts.add(face);
+          };
+
+          export const useArabicFonts = () => {
+            const [handle] = useState(() => delayRender('arabic-fonts'));
+            useEffect(() => {
+              Promise.all([
+                load('Kufi', 'fonts/NotoKufiArabic-Black.ttf'),
+                load('SansBold', 'fonts/NotoSansArabic-Bold.ttf'),
+                load('SansReg', 'fonts/NotoSansArabic-Regular.ttf'),
+              ])
+                .then(() => continueRender(handle))
+                .catch((err) => {
+                  console.error('font load failed', err);
+                  continueRender(handle);
+                });
+            }, [handle]);
+          };
+
+          export const F = {
+            display: 'Kufi, sans-serif',
+            bold: 'SansBold, sans-serif',
+            reg: 'SansReg, sans-serif',
+          };
+          FILE_EOF
+          mkdir -p src
+          cat > src/theme.ts <<'FILE_EOF'
+          export type StyleName = 'elegant' | 'energetic' | 'realestate' | 'sale';
+
+          export type Theme = {
+            light: boolean;
+            bg: string;
+            ink: string;
+            dim: string;
+            accent: string;
+            accent2: string;
+            display: string;
+            body: string;
+            spring: {damping: number; mass: number; stiffness: number};
+            photoIn: 'fade' | 'punch' | 'wipe';
+            overlays: Array<'sweep' | 'speedlines' | 'confetti' | 'vignette'>;
+          };
+
+          const KUFI = 'Kufi, sans-serif';
+          const SANS = 'SansBold, sans-serif';
+          const REG = 'SansReg, sans-serif';
+
+          export const themes: Record<StyleName, Theme> = {
+            elegant: {
+              light: false,
+              bg: '#0B0907',
+              ink: '#F8F1E5',
+              dim: 'rgba(248,241,229,0.72)',
+              accent: '#E8B75A',
+              accent2: '#F6DCA6',
+              display: KUFI,
+              body: REG,
+              spring: {damping: 16, mass: 0.8, stiffness: 120},
+              photoIn: 'fade',
+              overlays: ['sweep', 'vignette'],
+            },
+            energetic: {
+              light: false,
+              bg: '#0A0A0F',
+              ink: '#FFFFFF',
+              dim: 'rgba(255,255,255,0.78)',
+              accent: '#FFD400',
+              accent2: '#FF3B30',
+              display: KUFI,
+              body: SANS,
+              spring: {damping: 9, mass: 0.5, stiffness: 220},
+              photoIn: 'punch',
+              overlays: ['speedlines', 'sweep'],
+            },
+            realestate: {
+              light: true,
+              bg: '#F4F1EC',
+              ink: '#10233A',
+              dim: 'rgba(16,35,58,0.66)',
+              accent: '#1F6F5C',
+              accent2: '#C9A227',
+              display: KUFI,
+              body: REG,
+              spring: {damping: 20, mass: 1, stiffness: 90},
+              photoIn: 'wipe',
+              overlays: ['vignette'],
+            },
+            sale: {
+              light: false,
+              bg: '#17070A',
+              ink: '#FFFFFF',
+              dim: 'rgba(255,255,255,0.8)',
+              accent: '#FF2D2D',
+              accent2: '#FFD400',
+              display: KUFI,
+              body: SANS,
+              spring: {damping: 10, mass: 0.55, stiffness: 200},
+              photoIn: 'punch',
+              overlays: ['confetti', 'speedlines'],
+            },
+          };
+
+          export const themeFor = (name?: string): Theme => themes[(name as StyleName) ?? 'elegant'] ?? themes.elegant;
+          FILE_EOF
+          mkdir -p src
+          cat > src/Ad.tsx <<'FILE_EOF'
+          import React from 'react';
+          import {
+            AbsoluteFill,
+            Img,
+            Sequence,
+            interpolate,
+            spring,
+            staticFile,
+            useCurrentFrame,
+            useVideoConfig,
+            Easing,
+          } from 'remotion';
+          import {useArabicFonts} from './fonts';
+          import {StyleName, Theme, themeFor} from './theme';
+
+          export type AdScene = {photo: string; text: string; sub?: string};
+
+          export type AdProps = {
+            brand: string;
+            phone?: string;
+            tagline?: string;
+            cta?: string;
+            style?: StyleName;
+            accent?: string;
+            logo?: string;
+            badge?: string;
+            price?: string;
+            oldPrice?: string;
+            address?: string;
+            features?: string[];
+            sceneFrames?: number;
+            scenes: AdScene[];
+          };
+
+          export const HOOK = 84;
+          export const SCENE = 90;
+          export const END = 72;
+          export const OVERLAP = 10;
+
+          export const totalFramesFor = (n: number, s: number = SCENE) => HOOK - OVERLAP + Math.max(1, n) * (s - OVERLAP) + END;
+          export const totalFrames = (n: number) => totalFramesFor(n, SCENE);
+
+          /* ---------------- motion primitives ---------------- */
+
+          const usePop = (delay: number, theme: Theme, tweak: Partial<Theme['spring']> = {}) => {
+            const frame = useCurrentFrame();
+            const {fps} = useVideoConfig();
+            return spring({frame: frame - delay, fps, config: {...theme.spring, ...tweak}});
+          };
+
+          const Words: React.FC<{text: string; delay: number; theme: Theme; style?: React.CSSProperties}> = ({text, delay, theme, style}) => {
+            const frame = useCurrentFrame();
+            const {fps} = useVideoConfig();
+            return (
+              <div style={{direction: 'rtl', display: 'flex', flexWrap: 'wrap', justifyContent: 'center', columnGap: 26, rowGap: 2, ...style}}>
+                {text.trim().split(/\s+/).map((w, i) => {
+                  const p = spring({frame: frame - delay - i * 5, fps, config: theme.spring});
+                  return (
+                    <span key={i} style={{display: 'inline-block', transform: `translateY(${interpolate(p, [0, 1], [90, 0])}px)`, opacity: p}}>
+                      {w}
+                    </span>
+                  );
+                })}
+              </div>
+            );
+          };
+
+          const Slam: React.FC<{text: string; delay: number; theme: Theme; style?: React.CSSProperties}> = ({text, delay, theme, style}) => {
+            const p = usePop(delay, theme);
+            const blur = interpolate(p, [0, 1], [14, 0]);
+            return (
+              <div
+                style={{
+                  direction: 'rtl',
+                  transform: `scale(${interpolate(p, [0, 1], [1.45, 1])})`,
+                  opacity: Math.min(1, p * 1.6),
+                  filter: `blur(${blur}px)`,
+                  ...style,
+                }}
+              >
+                {text}
+              </div>
+            );
+          };
+
+          const Slide: React.FC<{text: string; delay: number; theme: Theme; style?: React.CSSProperties}> = ({text, delay, theme, style}) => {
+            const p = usePop(delay, theme, {damping: 22, mass: 1, stiffness: 90});
+            return (
+              <div style={{overflow: 'hidden', direction: 'rtl'}}>
+                <div style={{transform: `translateX(${interpolate(p, [0, 1], [110, 0])}%)`, ...style}}>{text}</div>
+              </div>
+            );
+          };
+
+          const TextIn: React.FC<{text: string; delay: number; theme: Theme; mode: 'words' | 'slam' | 'slide'; style?: React.CSSProperties}> = ({text, delay, theme, mode, style}) => {
+            if (mode === 'slam') return <Slam text={text} delay={delay} theme={theme} style={style} />;
+            if (mode === 'slide') return <Slide text={text} delay={delay} theme={theme} style={style} />;
+            return <Words text={text} delay={delay} theme={theme} style={style} />;
+          };
+
+          /* ---------------- overlays ---------------- */
+
+          const Vignette: React.FC<{strength?: number}> = ({strength = 0.85}) => (
+            <AbsoluteFill style={{background: `radial-gradient(ellipse at 50% 45%, rgba(0,0,0,0) 30%, rgba(0,0,0,${strength}) 100%)`}} />
+          );
+
+          const Sweep: React.FC<{from?: number; to?: number; color?: string}> = ({from = 30, to = 58, color = 'rgba(255,235,200,0.13)'}) => {
+            const frame = useCurrentFrame();
+            const x = interpolate(frame, [from, to], [-600, 1500], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
+            return (
+              <AbsoluteFill
+                style={{
+                  background: `linear-gradient(105deg, rgba(255,255,255,0) 28%, ${color} 50%, rgba(255,255,255,0) 72%)`,
+                  transform: `translateX(${x}px)`,
+                  mixBlendMode: 'screen',
+                }}
+              />
+            );
+          };
+
+          const SpeedLines: React.FC<{color?: string}> = ({color = 'rgba(255,255,255,0.07)'}) => {
+            const frame = useCurrentFrame();
+            return (
+              <AbsoluteFill
+                style={{
+                  background: `repeating-linear-gradient(115deg, rgba(0,0,0,0) 0px, rgba(0,0,0,0) 54px, ${color} 54px, ${color} 58px)`,
+                  transform: `translateX(${(frame * 3) % 112 - 112}px)`,
+                }}
+              />
+            );
+          };
+
+          const rand = (i: number, s: number) => {
+            const x = Math.sin(i * 127.1 + s * 311.7) * 43758.5453;
+            return x - Math.floor(x);
+          };
+
+          const Confetti: React.FC<{colors: string[]}> = ({colors}) => {
+            const frame = useCurrentFrame();
+            return (
+              <AbsoluteFill style={{overflow: 'hidden'}}>
+                {Array.from({length: 22}).map((_, i) => {
+                  const x = rand(i, 1) * 1080;
+                  const speed = 4 + rand(i, 2) * 7;
+                  const size = 10 + rand(i, 3) * 16;
+                  const rot = rand(i, 4) * 360 + frame * (1 + rand(i, 5) * 3);
+                  const y = ((rand(i, 6) * 1920 + frame * speed) % 2100) - 90;
+                  return (
+                    <div
+                      key={i}
+                      style={{
+                        position: 'absolute',
+                        left: x,
+                        top: y,
+                        width: size,
+                        height: size * 0.6,
+                        backgroundColor: colors[i % colors.length],
+                        transform: `rotate(${rot}deg)`,
+                        opacity: 0.75,
+                        borderRadius: 2,
+                      }}
+                    />
+                  );
+                })}
+              </AbsoluteFill>
+            );
+          };
+
+          const Overlays: React.FC<{theme: Theme}> = ({theme}) => (
+            <>
+              {theme.overlays.includes('vignette') ? <Vignette strength={theme.light ? 0.25 : 0.75} /> : null}
+              {theme.overlays.includes('speedlines') ? <SpeedLines color={theme.light ? 'rgba(0,0,0,0.04)' : 'rgba(255,255,255,0.06)'} /> : null}
+              {theme.overlays.includes('sweep') ? <Sweep /> : null}
+              {theme.overlays.includes('confetti') ? <Confetti colors={[theme.accent, theme.accent2, '#FFFFFF']} /> : null}
+            </>
+          );
+
+          /* ---------------- shared bits ---------------- */
+
+          const Badge: React.FC<{size: number; scale: number; theme: Theme; logo?: string; letter: string}> = ({size, scale, theme, logo, letter}) => (
+            <div
+              style={{
+                width: size,
+                height: size,
+                borderRadius: size / 2,
+                border: `3px solid ${theme.accent}`,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                transform: `scale(${scale})`,
+                background: theme.light ? '#FFFFFF' : `radial-gradient(circle at 50% 30%, rgba(255,255,255,0.14), rgba(0,0,0,0))`,
+                boxShadow: theme.light ? '0 18px 40px rgba(16,35,58,0.16)' : `0 0 60px ${theme.accent}59`,
+                overflow: 'hidden',
+              }}
+            >
+              {logo ? (
+                <Img src={staticFile(logo)} style={{width: '78%', height: '78%', objectFit: 'contain'}} />
+              ) : (
+                <span style={{fontFamily: theme.display, fontSize: size * 0.52, color: theme.light ? theme.ink : theme.accent, lineHeight: 1, marginTop: size * 0.04}}>{letter}</span>
+              )}
+            </div>
+          );
+
+          const Rule: React.FC<{progress: number; width: number; theme: Theme}> = ({progress, width, theme}) => (
+            <div style={{height: 4, width: width * progress, background: `linear-gradient(90deg, ${theme.accent}00 0%, ${theme.accent} 50%, ${theme.accent}00 100%)`}} />
+          );
+
+          const Chip: React.FC<{text: string; theme: Theme; delay: number}> = ({text, theme, delay}) => {
+            const p = usePop(delay, theme, {damping: 18});
+            return (
+              <div
+                style={{
+                  transform: `translateY(${(1 - p) * 24}px)`,
+                  opacity: p,
+                  padding: '14px 30px',
+                  borderRadius: 999,
+                  border: `2px solid ${theme.light ? 'rgba(16,35,58,0.14)' : `${theme.accent}66`}`,
+                  background: theme.light ? '#FFFFFF' : `${theme.accent}14`,
+                  fontFamily: theme.body,
+                  fontSize: 34,
+                  color: theme.light ? theme.ink : theme.accent2,
+                  direction: 'rtl',
+                }}
+              >
+                {text}
+              </div>
+            );
+          };
+
+          /* ---------------- hook ---------------- */
+
+          const Hook: React.FC<{p: AdProps; theme: Theme}> = ({p, theme}) => {
+            const frame = useCurrentFrame();
+            const badge = usePop(0, theme);
+            const rule = interpolate(frame, [22, 46], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.out(Easing.cubic)});
+            const sub = interpolate(frame, [38, 56], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
+            const out = interpolate(frame, [HOOK - 14, HOOK], [1, 0], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
+            const glow = 0.5 + 0.5 * Math.sin(frame / 14);
+            const mode = p.style === 'energetic' || p.style === 'sale' ? 'slam' : 'words';
+
+            return (
+              <AbsoluteFill style={{backgroundColor: theme.bg, opacity: out}}>
+                <AbsoluteFill
+                  style={{
+                    background: theme.light
+                      ? `linear-gradient(170deg, #FFFFFF 0%, ${theme.bg} 60%)`
+                      : `radial-gradient(1200px 1200px at 50% ${30 + 4 * Math.sin(frame / 22)}%, ${theme.accent}${Math.round((0.2 + 0.06 * glow) * 255).toString(16).padStart(2, '0')}, rgba(0,0,0,0) 70%)`,
+                  }}
+                />
+                <Overlays theme={theme} />
+                <AbsoluteFill style={{alignItems: 'center', justifyContent: 'center', paddingBottom: 70}}>
+                  <div style={{transform: `scale(${interpolate(frame, [0, HOOK], [1, 1.05])})`, display: 'flex', flexDirection: 'column', alignItems: 'center'}}>
+                    <Badge size={190} scale={0.55 + 0.45 * badge} theme={theme} logo={p.logo} letter={p.brand.trim()[0] ?? 'ن'} />
+                    <div style={{height: 52}} />
+                    <TextIn
+                      text={p.brand}
+                      delay={6}
+                      theme={theme}
+                      mode={mode}
+                      style={{fontFamily: theme.display, fontSize: 146, color: theme.ink, letterSpacing: -2, textAlign: 'center', textShadow: theme.light ? 'none' : '0 18px 50px rgba(0,0,0,0.6)'}}
+                    />
+                    <div style={{height: 30}} />
+                    <Rule progress={rule} width={250} theme={theme} />
+                    {p.tagline ? (
+                      <div style={{height: 28, opacity: sub, transform: `translateY(${(1 - sub) * 20}px)`}}>
+                        <div style={{fontFamily: theme.body, fontSize: 46, color: theme.accent, direction: 'rtl', textAlign: 'center'}}>{p.tagline}</div>
+                      </div>
+                    ) : null}
+                  </div>
+                </AbsoluteFill>
+                {p.badge ? (
+                  <div
+                    style={{
+                      position: 'absolute',
+                      top: 130,
+                      left: 60,
+                      transform: `rotate(${-8 + 3 * Math.sin(frame / 9)}deg) scale(${badge})`,
+                      background: theme.light ? theme.accent : theme.accent2,
+                      color: theme.light ? '#FFFFFF' : '#1A1000',
+                      padding: '18px 34px',
+                      borderRadius: 18,
+                      fontFamily: theme.display,
+                      fontSize: 46,
+                      boxShadow: '0 16px 40px rgba(0,0,0,0.35)',
+                      direction: 'rtl',
+                    }}
+                  >
+                    {p.badge}
+                  </div>
+                ) : null}
+              </AbsoluteFill>
+            );
+          };
+
+          /* ---------------- photo scene ---------------- */
+
+          const PhotoScene: React.FC<{scene: AdScene; p: AdProps; theme: Theme}> = ({scene, p, theme}) => {
+            const frame = useCurrentFrame();
+            const {durationInFrames} = useVideoConfig();
+            const fadeIn = interpolate(frame, [0, 10], [0, 1], {extrapolateRight: 'clamp'});
+            const fadeOut = interpolate(frame, [durationInFrames - 10, durationInFrames], [1, 0], {extrapolateLeft: 'clamp'});
+            const ken = interpolate(frame, [0, durationInFrames], [1.16, 1.02], {easing: Easing.out(Easing.quad)});
+            const punch = interpolate(frame, [0, 14], [1.4, 1.0], {extrapolateRight: 'clamp', easing: Easing.out(Easing.cubic)});
+            const wipe = interpolate(frame, [0, 16], [0, 100], {extrapolateRight: 'clamp', easing: Easing.inOut(Easing.cubic)});
+            const drift = interpolate(frame, [0, durationInFrames], [0, -26]);
+            const chip = usePop(4, theme);
+            const rule = interpolate(frame, [16, 38], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.out(Easing.cubic)});
+            const mode = p.style === 'energetic' || p.style === 'sale' ? 'slam' : p.style === 'realestate' ? 'slide' : 'words';
+
+            const clip =
+              theme.photoIn === 'wipe'
+                ? `inset(0% ${100 - wipe}% 0% 0%)`
+                : undefined;
+
+            return (
+              <AbsoluteFill style={{opacity: Math.min(fadeIn, fadeOut), backgroundColor: theme.bg}}>
+                <AbsoluteFill style={{overflow: 'hidden', clipPath: clip}}>
+                  <Img
+                    src={staticFile(scene.photo)}
+                    style={{
+                      width: '100%',
+                      height: '100%',
+                      objectFit: 'cover',
+                      transform: `scale(${(theme.photoIn === 'punch' ? punch : ken)}) translateY(${drift}px)`,
+                    }}
+                  />
+                </AbsoluteFill>
+                <AbsoluteFill
+                  style={{
+                    background: theme.light
+                      ? 'linear-gradient(180deg, rgba(255,255,255,0.55) 0%, rgba(255,255,255,0.05) 26%, rgba(244,241,236,0.85) 62%, #F4F1EC 88%)'
+                      : 'linear-gradient(180deg, rgba(0,0,0,0.72) 0%, rgba(0,0,0,0.05) 30%, rgba(6,4,2,0.55) 58%, rgba(6,4,2,0.97) 82%)',
+                  }}
+                />
+                {!theme.light ? (
+                  <div style={{position: 'absolute', left: 0, right: 0, bottom: 0, height: 780, background: 'linear-gradient(180deg, rgba(0,0,0,0) 0%, rgba(0,0,0,0.55) 40%, rgba(0,0,0,0.88) 100%)'}} />
+                ) : null}
+                {theme.overlays.includes('sweep') ? <Sweep /> : null}
+                {/* brand chip */}
+                <div style={{position: 'absolute', top: 100, right: 66, display: 'flex', alignItems: 'center', gap: 14, transform: `translateY(${(1 - chip) * -36}px)`, opacity: chip}}>
+                  <div style={{width: 12, height: 12, borderRadius: 6, backgroundColor: theme.accent, boxShadow: `0 0 18px ${theme.accent}`}} />
+                  <div style={{fontFamily: theme.body, fontSize: 38, color: theme.light ? theme.ink : '#F8F1E5', direction: 'rtl'}}>{p.brand}</div>
+                </div>
+                {/* lower third */}
+                <div style={{position: 'absolute', left: 0, right: 0, bottom: 170, padding: '0 76px', display: 'flex', flexDirection: 'column', alignItems: 'center'}}>
+                  <TextIn
+                    text={scene.text}
+                    delay={8}
+                    theme={theme}
+                    mode={mode}
+                    style={{
+                      fontFamily: theme.display,
+                      fontSize: p.style === 'realestate' ? 96 : 104,
+                      color: theme.ink,
+                      lineHeight: 1.16,
+                      textAlign: 'center',
+                      textShadow: theme.light ? '0 6px 24px rgba(255,255,255,0.6)' : '0 12px 40px rgba(0,0,0,0.75)',
+                    }}
+                  />
+                  <div style={{height: 26}} />
+                  <Rule progress={rule} width={180} theme={theme} />
+                  {scene.sub ? (
+                    <div style={{marginTop: 20, fontFamily: theme.body, fontSize: 44, color: theme.accent, direction: 'rtl', opacity: interpolate(frame, [22, 40], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'})}}>
+                      {scene.sub}
+                    </div>
+                  ) : null}
+                  {p.features && p.features.length ? (
+                    <div style={{display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 14, marginTop: 26}}>
+                      {p.features.map((f, i) => (
+                        <Chip key={i} text={f} theme={theme} delay={24 + i * 5} />
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+              </AbsoluteFill>
+            );
+          };
+
+          /* ---------------- end card ---------------- */
+
+          const PhonePill: React.FC<{phone: string; theme: Theme; delay: number; filled?: boolean}> = ({phone, theme, delay, filled}) => {
+            const p = usePop(delay, theme);
+            return (
+              <div
+                style={{
+                  transform: `translateY(${(1 - p) * 60}px) scale(${p})`,
+                  opacity: p,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 16,
+                  padding: '22px 46px',
+                  borderRadius: 999,
+                  border: filled ? 'none' : `2px solid ${theme.accent}BF`,
+                  background: filled ? theme.accent : `${theme.accent}1A`,
+                  direction: 'ltr',
+                }}
+              >
+                <div style={{fontFamily: theme.body, fontSize: 62, color: filled ? (theme.light ? '#FFFFFF' : '#1A1000') : theme.accent, letterSpacing: 2}}>{phone}</div>
+              </div>
+            );
+          };
+
+          const Cta: React.FC<{text: string; theme: Theme; delay: number; solid?: boolean}> = ({text, theme, delay, solid = true}) => {
+            const frame = useCurrentFrame();
+            const p = usePop(delay, theme);
+            const pulse = 0.5 + 0.5 * Math.sin((frame - delay) / 6);
+            return (
+              <div
+                style={{
+                  transform: `scale(${p * (1 + 0.02 * pulse)})`,
+                  opacity: p,
+                  padding: '24px 66px',
+                  borderRadius: 999,
+                  background: solid ? `linear-gradient(180deg, ${theme.accent2}, ${theme.accent})` : 'transparent',
+                  border: solid ? 'none' : `2px solid ${theme.accent}`,
+                  boxShadow: `0 20px 60px ${theme.accent}59`,
+                }}
+              >
+                <div style={{fontFamily: theme.display, fontSize: 52, color: solid ? '#241503' : theme.accent, direction: 'rtl'}}>{text}</div>
+              </div>
+            );
+          };
+
+          const EndCard: React.FC<{p: AdProps; theme: Theme}> = ({p, theme}) => {
+            const frame = useCurrentFrame();
+            const badge = usePop(2, theme);
+            const fadeIn = interpolate(frame, [0, 8], [0, 1], {extrapolateRight: 'clamp'});
+            const fadeOut = interpolate(frame, [END - 6, END], [1, 0], {extrapolateLeft: 'clamp'});
+            const pulse = 0.5 + 0.5 * Math.sin((frame - 20) / 6);
+            const mode = p.style === 'energetic' || p.style === 'sale' ? 'slam' : 'words';
+
+            return (
+              <AbsoluteFill style={{opacity: Math.min(fadeIn, fadeOut), backgroundColor: theme.bg}}>
+                <AbsoluteFill
+                  style={{
+                    background: theme.light
+                      ? 'linear-gradient(180deg, #FFFFFF 0%, #F4F1EC 100%)'
+                      : `radial-gradient(900px 900px at 50% 32%, ${theme.accent}${Math.round((0.26 + 0.06 * pulse) * 255).toString(16).padStart(2, '0')}, rgba(0,0,0,0) 70%)`,
+                  }}
+                />
+                <Overlays theme={theme} />
+                <AbsoluteFill style={{alignItems: 'center', justifyContent: 'center', paddingBottom: 40}}>
+                  <div style={{display: 'flex', flexDirection: 'column', alignItems: 'center', maxWidth: 940, ...(theme.light ? {background: '#FFFFFF', borderRadius: 44, padding: '64px 56px', boxShadow: '0 34px 90px rgba(16,35,58,0.14)', border: '1px solid rgba(16,35,58,0.07)'} : {})}}>
+                    <Badge size={160} scale={badge} theme={theme} logo={p.logo} letter={p.brand.trim()[0] ?? 'ن'} />
+                    <div style={{height: 30}} />
+                    <TextIn text={p.brand} delay={4} theme={theme} mode={mode} style={{fontFamily: theme.display, fontSize: 86, color: theme.ink, textAlign: 'center', direction: 'rtl'}} />
+
+                    {p.oldPrice || p.price ? (
+                      <div style={{marginTop: 26, display: 'flex', alignItems: 'center', gap: 26, direction: 'rtl'}}>
+                        {p.oldPrice ? (
+                          <div style={{fontFamily: theme.body, fontSize: 50, color: theme.dim, textDecoration: 'line-through'}}>{p.oldPrice}</div>
+                        ) : null}
+                        {p.price ? <div style={{fontFamily: theme.display, fontSize: 96, color: theme.accent2}}>{p.price}</div> : null}
+                      </div>
+                    ) : null}
+
+                    {p.address ? (
+                      <div style={{marginTop: 24, display: 'flex', alignItems: 'center', gap: 14, direction: 'rtl', fontFamily: theme.body, fontSize: 42, color: theme.dim}}>
+                        <div style={{width: 16, height: 16, borderRadius: 8, backgroundColor: theme.accent}} />
+                        {p.address}
+                      </div>
+                    ) : null}
+
+                    {p.features && p.features.length ? (
+                      <div style={{display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 14, marginTop: 26, maxWidth: 900}}>
+                        {p.features.map((f, i) => (
+                          <Chip key={i} text={f} theme={theme} delay={14 + i * 5} />
+                        ))}
+                      </div>
+                    ) : null}
+
+                    {p.phone ? (
+                      <>
+                        <div style={{height: 38}} />
+                        <PhonePill phone={p.phone} theme={theme} delay={16} filled={p.style === 'energetic' || p.style === 'sale'} />
+                      </>
+                    ) : null}
+                    <div style={{height: 34}} />
+                    <Cta text={p.cta || 'اطلب دلوقتي'} theme={theme} delay={26} solid={p.style !== 'realestate'} />
+                  </div>
+                </AbsoluteFill>
+              </AbsoluteFill>
+            );
+          };
+
+          /* ---------------- main ---------------- */
+
+          export const Ad: React.FC<AdProps> = (props) => {
+            useArabicFonts();
+            const theme = {...themeFor(props.style), ...(props.accent ? {accent: props.accent} : {})};
+            const list = props.scenes && props.scenes.length ? props.scenes : [{photo: '', text: props.brand}];
+            const S = props.sceneFrames && props.sceneFrames > 40 ? props.sceneFrames : SCENE;
+
+            return (
+              <AbsoluteFill style={{backgroundColor: theme.bg}}>
+                <Sequence from={0} durationInFrames={HOOK}>
+                  <Hook p={props} theme={theme} />
+                </Sequence>
+                {list.map((s, i) => (
+                  <Sequence key={i} from={HOOK - OVERLAP + i * (S - OVERLAP)} durationInFrames={S}>
+                    <PhotoScene scene={s} p={props} theme={theme} />
+                  </Sequence>
+                ))}
+                <Sequence from={HOOK - OVERLAP + list.length * (S - OVERLAP)} durationInFrames={END}>
+                  <EndCard p={props} theme={theme} />
+                </Sequence>
+              </AbsoluteFill>
+            );
+          };
+          FILE_EOF
+      - name: Fonts
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq fonts-noto-core fonts-noto-extra || true
+          mkdir -p public/fonts
+          cp /usr/share/fonts/truetype/noto/NotoSansArabic-Bold.ttf public/fonts/ 2>/dev/null || true
+          cp /usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf public/fonts/ 2>/dev/null || true
+          if [ -f /usr/share/fonts/truetype/noto/NotoKufiArabic-Black.ttf ]; then
+            cp /usr/share/fonts/truetype/noto/NotoKufiArabic-Black.ttf public/fonts/
+          elif [ -f /usr/share/fonts/truetype/noto/NotoSansArabic-Black.ttf ]; then
+            cp /usr/share/fonts/truetype/noto/NotoSansArabic-Black.ttf public/fonts/NotoKufiArabic-Black.ttf
+          else
+            cp public/fonts/NotoSansArabic-Bold.ttf public/fonts/NotoKufiArabic-Black.ttf
+          fi
+          ls -la public/fonts
+      - name: Install
+        run: |
+          npm install --no-audit --no-fund
+          npx remotion browser ensure
+      - name: Props
+        run: |
+          mkdir -p public/img
+          cat > mk.js <<'JS_EOF'
+          const fs = require('fs');
+          const [brand, phone, tagline, cta, style, voice, music, t1, p1, t2, p2] = process.argv.slice(2);
+          const scenes = [];
+          if (t1 || p1) scenes.push({text: t1 || brand, photo: 'img/1.jpg'});
+          if (t2 || p2) scenes.push({text: t2 || brand, photo: 'img/2.jpg'});
+          if (!scenes.length) scenes.push({text: brand, photo: 'img/1.jpg'});
+          fs.writeFileSync('props.json', JSON.stringify({brand, phone, tagline, cta, style, voice, music, scenes}));
+          console.log('scenes', scenes.length);
+          JS_EOF
+          node mk.js "$BRAND" "$PHONE" "$TAGLINE" "$CTA" "$STYLE" "$VOICE" "$MUSIC" "$TEXT1" "$PHOTO1" "$TEXT2" "$PHOTO2"
+          curl -sL "$PHOTO1" -o public/img/1.jpg || true
+          curl -sL "$PHOTO2" -o public/img/2.jpg || true
+          ls -la public/img
+      - name: Voice
+        run: |
+          python3 -m pip install --quiet edge-tts || true
+          case "$VOICE" in
+            salma) V="ar-EG-SalmaNeural" ;;
+            shakir) V="ar-EG-ShakirNeural" ;;
+            *) V="" ;;
+          esac
+          if [ -n "$V" ]; then
+            python3 -m edge_tts --voice "$V" --text "$TEXT1" --write-media v1.mp3 || true
+            python3 -m edge_tts --voice "$V" --text "$TEXT2" --write-media v2.mp3 || true
+          fi
+          ls -la *.mp3 || true
+      - name: Render
+        run: npx remotion render src/index.ts Ad out.mp4 --props=props.json --codec=h264 --crf=22 --concurrency=2
+      - name: Mux
+        run: |
+          ARGS="-y -i out.mp4"
+          F=""
+          N=1
+          for f in v1.mp3 v2.mp3; do
+            if [ -f "$f" ]; then ARGS="$ARGS -i $f"; F="$F[$N:a]volume=1.0[a$N];"; N=$((N+1)); fi
+          done
+          if [ "$N" -gt 1 ]; then
+            L=""
+            for i in $(seq 1 $((N-1))); do L="$L[a$i]"; done
+            ffmpeg $ARGS -filter_complex "$F$L amix=inputs=$((N-1)):duration=longest:normalize=0[aout]" -map 0:v -map "[aout]" -c:v copy -c:a aac -b:a 160k -shortest final.mp4
+          else
+            cp out.mp4 final.mp4
+          fi
+          mkdir -p renders
+          cp final.mp4 "renders/${GITHUB_RUN_NUMBER}.mp4"
+          ls -la renders
+      - name: Publish
+        run: |
+          git config user.name "ad-studio-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add -f renders || true
+          git commit -m "render ${GITHUB_RUN_NUMBER}" || true
+          git push || true
+      - name: Comment link
+        if: github.event_name == 'issues'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh issue comment "${{ github.event.issue.number }}" --body "الفيديو جاهز: https://ahmedgamal-egx155.github.io/ad-studio/renders/${GITHUB_RUN_NUMBER}.mp4" || true
