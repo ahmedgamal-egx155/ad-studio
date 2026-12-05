@@ -952,7 +952,11 @@ jobs:
           git config user.email "actions@users.noreply.github.com"
           git add -f renders || true
           git commit -m "render ${GITHUB_RUN_NUMBER}" || true
-          git push || true
+          for i in 1 2 3; do
+            if git pull --rebase --autostash origin main && git push origin HEAD:main; then echo "pushed on try $i"; break; fi
+            sleep 3
+          done
+          git log --oneline -1
       - name: Comment link
         if: github.event_name == 'issues'
         env:
