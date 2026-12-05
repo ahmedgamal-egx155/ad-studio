@@ -12,7 +12,7 @@ on:
         required: true
         default: 'elegant'
       voice:
-        description: 'salma | shakir | none'
+        description: 'salma | shakir | gemini-kore | gemini-charon | gemini-orus | gemini-fenrir | gemini-algieba | gemini-zephyr | none'
         required: true
         default: 'salma'
       text1:
@@ -859,6 +859,54 @@ jobs:
             python3 -m edge_tts --voice "$V" --text "$TEXT2" --write-media v2.mp3 || true
           fi
           ls -la *.mp3 || true
+      - name: Voice Gemini
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          case "$VOICE" in
+            gemini-*) ;;
+            *) exit 0 ;;
+          esac
+          if [ -z "$GEMINI_API_KEY" ]; then echo "no GEMINI_API_KEY secret; skipping"; exit 0; fi
+          export GV="${VOICE#gemini-}"
+          export T1="$TEXT1"
+          export T2="$TEXT2"
+          python3 - <<'PY'
+          import os, base64, json, urllib.request
+          key = os.environ["GEMINI_API_KEY"]
+          voice = os.environ["GV"]
+          for i, text in ((1, os.environ["T1"]), (2, os.environ["T2"])):
+              if not text.strip():
+                  continue
+              body = json.dumps({
+                  "contents": [{"parts": [{"text": text}]}],
+                  "generationConfig": {
+                      "responseModalities": ["AUDIO"],
+                      "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}},
+                  },
+              }).encode()
+              url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-tts:generateContent?key=" + key
+              req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"})
+              try:
+                  with urllib.request.urlopen(req, timeout=180) as r:
+                      data = json.load(r)
+                  part = data["candidates"][0]["content"]["parts"][0]["inlineData"]
+                  raw = base64.b64decode(part["data"])
+                  open(f"g{i}.bin", "wb").write(raw)
+                  print(i, part.get("mimeType"), len(raw))
+              except Exception as e:
+                  print("tts error", i, e)
+          PY
+          for i in 1 2; do
+            if [ -f "g$i.bin" ]; then
+              if [ "$(head -c 4 g$i.bin)" = "RIFF" ]; then
+                ffmpeg -y -i "g$i.bin" -ar 24000 "v$i.mp3" || true
+              else
+                ffmpeg -y -f s16le -ar 24000 -ac 1 -i "g$i.bin" "v$i.mp3" || true
+              fi
+            fi
+          done
+          ls -la v*.mp3 || true
       - name: Render
         run: npx remotion render src/index.ts Ad out.mp4 --props=props.json --codec=h264 --crf=22 --concurrency=2
       - name: Music
@@ -885,7 +933,7 @@ jobs:
             fi
           done
           if [ -n "$MIX" ]; then
-            FG="$FG${MIX}amix=inputs=${IDX}:duration=longest:normalize=0,apad[aout]"
+            FG="$FG${MIX}amix=inputs=$((IDX-1)):duration=longest:normalize=0,apad[aout]"
             ffmpeg -y -i out.mp4 $INS -filter_complex "$FG" -map 0:v -map "[aout]" -c:v copy -c:a aac -b:a 160k -shortest final.mp4
           else
             cp out.mp4 final.mp4
