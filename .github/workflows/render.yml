@@ -41,7 +41,10 @@ jobs:
         with:
           node-version: '20'
       - name: Resolve request
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
+          echo "diag: voice=$INPUT_VOICE secret=${GEMINI_API_KEY:+present}" >> "$GITHUB_STEP_SUMMARY" || true
           if [ "$EVENT_NAME" = "issues" ]; then printf '%s' "$BODY" > body.txt; fi
           cat > parse.py <<'PY_EOF'
           import os, re, sys
@@ -913,6 +916,7 @@ jobs:
             python3 -m edge_tts --voice ar-EG-SalmaNeural --text "$TEXT2" --write-media v2.mp3 || true
           fi
           ls -la v*.mp3 || true
+          echo "gemini: voice=$VOICE v1=$([ -f v1.mp3 ] && echo yes || echo no) v2=$([ -f v2.mp3 ] && echo yes || echo no)" >> "$GITHUB_STEP_SUMMARY" || true
       - name: Render
         run: npx remotion render src/index.ts Ad out.mp4 --props=props.json --codec=h264 --crf=22 --concurrency=2
       - name: Music
