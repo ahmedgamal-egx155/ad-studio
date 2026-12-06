@@ -1444,9 +1444,20 @@ jobs:
         run: |
           ls -la final.mp4
           if [ -z "$JOB_ID" ]; then echo "manual run without a relay job: nothing is published"; exit 0; fi
+          cat > img_summary.py <<'PYEOF'
+          import json
+          try:
+              r = json.load(open('images.json'))['images']
+          except Exception:
+              r = []
+          c = lambda *k: sum(1 for x in r if x.get('source') in k)
+          print('u=%d;g=%d;f=%d;b=%d' % (c('uploaded'), c('generated'), c('placeholder', 'none', 'uploaded-broken'), c('uploaded-broken')))
+          PYEOF
+          IMG=$(python3 img_summary.py)
+          echo "images: $IMG"
           OK=0
           for i in 1 2 3 4; do
-            CODE=$(curl -s -o up.json -w '%{http_code}' -X POST -H "x-relay-key: $RELAY_KEY" -H 'Content-Type: video/mp4' --data-binary @final.mp4 "$WORKER_URL/result/$JOB_ID" || echo ERR)
+            CODE=$(curl -s -o up.json -w '%{http_code}' -X POST -H "x-relay-key: $RELAY_KEY" -H "x-images: $IMG" -H 'Content-Type: video/mp4' --data-binary @final.mp4 "$WORKER_URL/result/$JOB_ID" || echo ERR)
             echo "upload try $i: $CODE $(head -c 120 up.json 2>/dev/null)"
             if [ "$CODE" = "200" ]; then OK=1; break; fi
             sleep 5

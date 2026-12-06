@@ -169,6 +169,7 @@
 
   <div class="card hidden" id="result">
     <label style="margin-top:0">الفيديو جاهز</label>
+    <div class="err hidden" id="imgwarn"></div>
     <video id="vid" controls playsinline preload="metadata"></video>
     <a class="dl" id="dl" download>نزّل الفيديو على موبايلك</a>
     <div class="note" style="text-align:right;margin-top:8px">الفيديو محفوظ ٢٤ ساعة بس وبعدها بيتمسح لوحده. نزّله على موبايلك دلوقتي.</div>
@@ -509,10 +510,10 @@ async function startRender(ideaId) {
       const secs = Math.round((Date.now() - started) / 1000);
       elapsedEl.textContent = 'مستنيين ' + secs + ' ثانية…';
       if (secs > 90) setStep('rendering', ['sent', 'queued', 'rendering']);
-      let ready = false;
+      let ready = false, imgs = null;
       try {
         const jr = await fetch(WORKER_URL + '/job/' + id, { headers: { 'x-owner-key': pass }, cache: 'no-store' });
-        if (jr.ok) ready = !!(await jr.json()).video;
+        if (jr.ok) { const jj = await jr.json(); ready = !!jj.video; imgs = jj.images; }
       } catch (e) {}
       if (ready) {
         const vr = await fetch(WORKER_URL + '/video/' + id, { headers: { 'x-owner-key': pass }, cache: 'no-store' });
@@ -527,6 +528,12 @@ async function startRender(ideaId) {
           const dl = document.getElementById('dl');
           dl.href = url;
           dl.setAttribute('download', 'ad-' + id + '.mp4');
+          const warn = document.getElementById('imgwarn');
+          const bad = imgs ? (imgs.fallback || 0) : 0;
+          if (bad > 0) {
+            warn.textContent = 'تنبيه: ' + bad + ' مشهد معرفناش نجيب له صورة' + ((imgs.broken || 0) > 0 ? ' (' + imgs.broken + ' من صورك ماتقراش)' : '') + '، فاتحط مكانه كارت بلون البراند. جرّب تبعت الصور تاني أو غيّرها.';
+            warn.classList.remove('hidden');
+          } else { warn.classList.add('hidden'); }
           result.classList.remove('hidden');
           progress.classList.add('hidden');
           result.scrollIntoView({ behavior: 'smooth', block: 'center' });
