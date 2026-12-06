@@ -22,9 +22,13 @@ on:
         required: false
         default: 'إسبريسو مضبوط كل يوم'
       text2:
-        description: 'Scene 2 text'
+        description: 'Scene 2 text (legacy)'
         required: false
-        default: 'حبوب مختارة من أفضل المزارع'
+        default: ''
+      script:
+        description: 'Whole video text (split across the photos)'
+        required: false
+        default: ''
   issues:
     types: [opened]
 
@@ -64,7 +68,7 @@ jobs:
             ATT=$((ATT+1))
             sleep 12
           done
-          echo "queue: code=$CODE attempts=$ATT body=$(head -c 200 queue.json 2>/dev/null | tr -d '\n')" >> "$GITHUB_STEP_SUMMARY" || true
+          echo "queue: code=$CODE attempts=$ATT body=$(head -c 300 queue.json 2>/dev/null | tr -d '\n')" >> "$GITHUB_STEP_SUMMARY" || true
           python3 - <<'PY'
           import json, os
           try:
@@ -76,15 +80,17 @@ jobs:
               print('queue empty')
               raise SystemExit(0)
           j = jobs[0]
-          lines = []
-          for k in ('brand','phone','tagline','cta','style','voice','music','text1','text2','photo1','photo2'):
-              v = j.get(k)
-              if v: lines.append('%s: %s' % (k, v))
           tmp = os.environ.get('RUNNER_TEMP') or '.'
-          open(os.path.join(tmp,'body.txt'),'w',encoding='utf-8').write('\n'.join(lines))
-          open(os.path.join(tmp,'job_id.txt'),'w').write(j['id'])
-          print('picked job', j['id'])
-          with open(os.environ['GITHUB_OUTPUT'],'a') as f:
+          open(os.path.join(tmp, 'job.json'), 'w', encoding='utf-8').write(json.dumps(j, ensure_ascii=False))
+          lines = []
+          for k in ('brand', 'phone', 'tagline', 'cta', 'style', 'voice', 'music'):
+              v = j.get(k)
+              if v:
+                  lines.append('%s: %s' % (k, v))
+          open(os.path.join(tmp, 'body.txt'), 'w', encoding='utf-8').write('\n'.join(lines))
+          open(os.path.join(tmp, 'job_id.txt'), 'w').write(j['id'])
+          print('picked job', j['id'], 'photos', j.get('photoCount'), 'scenes', len(j.get('scenes') or []))
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
               f.write('has_job=true\n')
           PY
           if [ -f "${RUNNER_TEMP:-.}/job_id.txt" ]; then echo "JOB_ID=$(cat "${RUNNER_TEMP:-.}/job_id.txt")" >> "$GITHUB_ENV"; echo "has_job=true" >> "$GITHUB_OUTPUT"; fi
@@ -92,75 +98,11 @@ jobs:
             echo "no relay job queued; rendering from the manual inputs"
             echo "has_job=true" >> "$GITHUB_OUTPUT"
           fi
-      - uses: actions/checkout@v4
-        with:
-          clean: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '20'
+
       - name: Resolve request
         if: steps.poll.outputs.has_job == 'true'
-        run: |
-          echo "diag: voice=$INPUT_VOICE secret=${GEMINI_API_KEY:+present}" >> "$GITHUB_STEP_SUMMARY" || true
-          if [ -f "${RUNNER_TEMP:-.}/body.txt" ]; then cp "${RUNNER_TEMP:-.}/body.txt" body.txt; echo "body: restored from relay ($(wc -l < body.txt) lines)" >> "$GITHUB_STEP_SUMMARY" || true; fi
-          if [ "$EVENT_NAME" = "issues" ]; then printf '%s' "$BODY" > body.txt; fi
-          cat > parse.py <<'PY_EOF'
-          import os, re, sys
-          body = ''
-          if os.path.exists('body.txt'):
-              body = open('body.txt', encoding='utf-8').read()
-
-          def field(key, default=''):
-              if body:
-                  m = re.search(r'^\s*' + key + r'\s*:\s*(.+)$', body, re.M | re.I)
-                  if m:
-                      return m.group(1).strip().strip('`')
-                  return ''
-              return os.environ.get('INPUT_' + key.upper(), default) or default
-
-          brand = field('brand', 'قهوة النخبة')
-          phone = field('phone', '0100 123 4567')
-          tagline = field('tagline', 'بن مختار يدويًا')
-          cta = field('cta', 'اطلب دلوقتي')
-          style = field('style', 'elegant').lower()
-          voice = field('voice', 'salma').lower()
-          music = field('music', 'on').lower()
-
-          urls = re.findall(r'https?://[^\s\)\]]+', body) if body else []
-          img = [u for u in urls if re.search(r'(\.jpg|\.jpeg|\.png|\.webp|user-attachments/assets)', u, re.I)]
-
-          t1 = field('text1', 'إسبريسو مضبوط كل يوم')
-          t2 = field('text2', 'حبوب مختارة من أفضل المزارع')
-          p1 = field('photo1', '')
-          p2 = field('photo2', '')
-          if not p1 and img:
-              p1 = img[0]
-          if not p2 and len(img) > 1:
-              p2 = img[1]
-          if not p1:
-              p1 = 'https://picsum.photos/1080/1920?random=1'
-          if not p2:
-              p2 = 'https://picsum.photos/1080/1920?random=2'
-
-          if style not in ('elegant', 'energetic', 'realestate', 'sale'):
-              style = 'elegant'
-          if voice not in ('salma', 'shakir', 'none') and not voice.startswith('gemini-'):
-              voice = 'salma'
-
-          with open('resolved.env', 'w', encoding='utf-8') as f:
-              for k, v in [('BRAND', brand), ('PHONE', phone), ('TAGLINE', tagline), ('CTA', cta),
-                           ('STYLE', style), ('VOICE', voice), ('MUSIC', music),
-                           ('TEXT1', t1), ('TEXT2', t2), ('PHOTO1', p1), ('PHOTO2', p2)]:
-                  v = v.replace('\n', ' ').replace('"', "'")
-                  f.write('%s=%s\n' % (k, v))
-          print('resolved', brand, style, voice)
-          PY_EOF
-          python3 parse.py
-          cat resolved.env >> $GITHUB_ENV
         env:
           BODY: ${{ github.event.issue.body }}
-          EVENT_NAME: ${{ github.event_name }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           INPUT_BRAND: ${{ inputs.brand }}
           INPUT_PHONE: ${{ inputs.phone }}
           INPUT_TAGLINE: ${{ inputs.tagline }}
@@ -168,10 +110,88 @@ jobs:
           INPUT_STYLE: ${{ inputs.style }}
           INPUT_VOICE: ${{ inputs.voice }}
           INPUT_MUSIC: ${{ inputs.music }}
+          INPUT_SCRIPT: ${{ inputs.script }}
           INPUT_TEXT1: ${{ inputs.text1 }}
           INPUT_TEXT2: ${{ inputs.text2 }}
-          INPUT_PHOTO1: ${{ inputs.photo1 }}
-          INPUT_PHOTO2: ${{ inputs.photo2 }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re
+
+          job = None
+          jp = os.path.join(os.environ.get('RUNNER_TEMP') or '.', 'job.json')
+          if os.path.exists(jp):
+              try:
+                  job = json.load(open(jp, encoding='utf-8'))
+              except Exception:
+                  job = None
+
+          def env_input(key, default=''):
+              return os.environ.get('INPUT_' + key.upper(), default) or default
+
+          if job:
+              brand = job.get('brand') or 'قهوة النخبة'
+              phone = job.get('phone') or ''
+              tagline = job.get('tagline') or ''
+              cta = job.get('cta') or 'اطلب دلوقتي'
+              style = (job.get('style') or 'elegant').lower()
+              voice = (job.get('voice') or 'salma').lower()
+              music = (job.get('music') or 'on').lower()
+              scenes = [str(s).strip() for s in (job.get('scenes') or []) if str(s).strip()]
+              photos = [str(u) for u in (job.get('photos') or []) if u]
+          else:
+              body = ''
+              bp = os.path.join(os.environ.get('RUNNER_TEMP') or '.', 'body.txt')
+              if os.path.exists(bp):
+                  body = open(bp, encoding='utf-8').read()
+              if not body and os.path.exists('body.txt'):
+                  body = open('body.txt', encoding='utf-8').read()
+              if os.environ.get('BODY'):
+                  body = os.environ['BODY']
+
+              def field(key, default=''):
+                  if body:
+                      m = re.search(r'^\s*' + key + r'\s*:\s*(.+)$', body, re.M | re.I)
+                      if m:
+                          return m.group(1).strip().strip('`')
+                  return env_input(key, default)
+
+              brand = field('brand', 'قهوة النخبة') or 'قهوة النخبة'
+              phone = field('phone', '')
+              tagline = field('tagline', '')
+              cta = field('cta', 'اطلب دلوقتي') or 'اطلب دلوقتي'
+              style = (field('style', 'elegant') or 'elegant').lower()
+              voice = (field('voice', 'salma') or 'salma').lower()
+              music = (field('music', 'on') or 'on').lower()
+              script = field('script', '')
+              t1 = field('text1', '')
+              t2 = field('text2', '')
+              if script:
+                  scenes = [script]
+              elif t1 or t2:
+                  scenes = [x for x in (t1, t2) if x]
+              else:
+                  scenes = []
+              urls = re.findall(r'https?://[^\s\)\]]+', body) if body else []
+              photos = [u for u in urls if re.search(r'(\.jpg|\.jpeg|\.png|\.webp|user-attachments/assets)', u, re.I)]
+
+          if style not in ('elegant', 'energetic', 'realestate', 'sale'):
+              style = 'elegant'
+          if voice not in ('salma', 'shakir', 'none') and not voice.startswith('gemini-'):
+              voice = 'salma'
+          if not scenes:
+              scenes = [brand]
+
+          n = max(len(scenes), len(photos), 1)
+          scenes = (scenes + [''] * n)[:n]
+          photos = (photos + [''] * n)[:n]
+
+          out = {'brand': brand, 'phone': phone, 'tagline': tagline, 'cta': cta,
+                 'style': style, 'voice': voice, 'music': music,
+                 'scenes': scenes, 'photos': photos}
+          open('resolved.json', 'w', encoding='utf-8').write(json.dumps(out, ensure_ascii=False, indent=1))
+          print('resolved: scenes=%d photos=%d style=%s voice=%s' % (len(scenes), len(photos), style, voice))
+          PY
+
       - name: Write engine
         if: steps.poll.outputs.has_job == 'true'
         run: |
@@ -228,7 +248,7 @@ jobs:
           cat > src/Root.tsx <<'FILE_EOF'
           import React from 'react';
           import {Composition} from 'remotion';
-          import {Ad, AdProps, totalFramesFor} from './Ad';
+          import {Ad, AdProps, totalFromScenes} from './Ad';
 
           const defaults: AdProps = {
             brand: 'قهوة النخبة',
@@ -247,13 +267,13 @@ jobs:
               <Composition
                 id="Ad"
                 component={Ad}
-                durationInFrames={totalFramesFor(defaults.scenes.length)}
+                durationInFrames={totalFromScenes(defaults.scenes)}
                 fps={30}
                 width={1080}
                 height={1920}
                 defaultProps={defaults}
                 calculateMetadata={({props}: {props: AdProps}) => ({
-                  durationInFrames: totalFramesFor((props.scenes ?? []).length, props.sceneFrames),
+                  durationInFrames: totalFromScenes(props.scenes ?? [], props.sceneFrames),
                   props,
                 })}
               />
@@ -389,7 +409,7 @@ jobs:
           import {useArabicFonts} from './fonts';
           import {StyleName, Theme, themeFor} from './theme';
 
-          export type AdScene = {photo: string; text: string; sub?: string};
+          export type AdScene = {photo: string; text: string; sub?: string; frames?: number};
 
           export type AdProps = {
             brand: string;
@@ -416,6 +436,26 @@ jobs:
           export const totalFramesFor = (n: number, s: number = SCENE) => HOOK - OVERLAP + Math.max(1, n) * (s - OVERLAP) + END;
           export const totalFrames = (n: number) => totalFramesFor(n, SCENE);
 
+          /* one length per scene: the render pipeline sets it from the spoken audio */
+          export const sceneLen = (s: AdScene, fallback: number = SCENE) => Math.max(40, Math.round((s && s.frames) || fallback));
+
+          export const totalFromScenes = (scenes: AdScene[], fallback: number = SCENE) => {
+            const list = scenes && scenes.length ? scenes : [{photo: '', text: 'x'}];
+            let t = HOOK - OVERLAP;
+            for (const s of list) t += sceneLen(s, fallback) - OVERLAP;
+            return t + END;
+          };
+
+          /* shrink the caption so a long line still fits the lower third */
+          export const fitSize = (text: string, base: number = 104) => {
+            const n = (text || '').trim().length;
+            const steps: Array<[number, number]> = [[38, 1], [64, 0.86], [96, 0.74], [140, 0.62], [200, 0.54]];
+            for (const step of steps) {
+              if (n <= step[0]) return Math.round(base * step[1]);
+            }
+            return Math.round(base * 0.46);
+          };
+
           /* ---------------- motion primitives ---------------- */
 
           const usePop = (delay: number, theme: Theme, tweak: Partial<Theme['spring']> = {}) => {
@@ -426,11 +466,13 @@ jobs:
 
           const Words: React.FC<{text: string; delay: number; theme: Theme; style?: React.CSSProperties}> = ({text, delay, theme, style}) => {
             const frame = useCurrentFrame();
-            const {fps} = useVideoConfig();
+            const {fps, durationInFrames} = useVideoConfig();
+            const words = text.trim().split(/\s+/).filter(Boolean);
+            const stagger = Math.max(1, Math.min(5, (durationInFrames * 0.35) / Math.max(1, words.length)));
             return (
               <div style={{direction: 'rtl', display: 'flex', flexWrap: 'wrap', justifyContent: 'center', columnGap: 26, rowGap: 2, ...style}}>
-                {text.trim().split(/\s+/).map((w, i) => {
-                  const p = spring({frame: frame - delay - i * 5, fps, config: theme.spring});
+                {words.map((w, i) => {
+                  const p = spring({frame: frame - delay - i * stagger, fps, config: theme.spring});
                   return (
                     <span key={i} style={{display: 'inline-block', transform: `translateY(${interpolate(p, [0, 1], [90, 0])}px)`, opacity: p}}>
                       {w}
@@ -726,7 +768,7 @@ jobs:
                     mode={mode}
                     style={{
                       fontFamily: theme.display,
-                      fontSize: p.style === 'realestate' ? 96 : 104,
+                      fontSize: fitSize(scene.text, p.style === 'realestate' ? 96 : 104),
                       color: theme.ink,
                       lineHeight: 1.16,
                       textAlign: 'center',
@@ -866,18 +908,25 @@ jobs:
             const theme = {...themeFor(props.style), ...(props.accent ? {accent: props.accent} : {})};
             const list = props.scenes && props.scenes.length ? props.scenes : [{photo: '', text: props.brand}];
             const S = props.sceneFrames && props.sceneFrames > 40 ? props.sceneFrames : SCENE;
+            let at = HOOK - OVERLAP;
+            const placed = list.map((s) => {
+              const len = sceneLen(s, S);
+              const from = at;
+              at += len - OVERLAP;
+              return {scene: s, from, len};
+            });
 
             return (
               <AbsoluteFill style={{backgroundColor: theme.bg}}>
                 <Sequence from={0} durationInFrames={HOOK}>
                   <Hook p={props} theme={theme} />
                 </Sequence>
-                {list.map((s, i) => (
-                  <Sequence key={i} from={HOOK - OVERLAP + i * (S - OVERLAP)} durationInFrames={S}>
-                    <PhotoScene scene={s} p={props} theme={theme} />
+                {placed.map((s, i) => (
+                  <Sequence key={i} from={s.from} durationInFrames={s.len}>
+                    <PhotoScene scene={s.scene} p={props} theme={theme} />
                   </Sequence>
                 ))}
-                <Sequence from={HOOK - OVERLAP + list.length * (S - OVERLAP)} durationInFrames={END}>
+                <Sequence from={at} durationInFrames={END}>
                   <EndCard p={props} theme={theme} />
                 </Sequence>
               </AbsoluteFill>
@@ -906,105 +955,168 @@ jobs:
         run: |
           npm install --no-audit --no-fund
           npx remotion browser ensure
-      - name: Props
+      - name: Photos
         if: steps.poll.outputs.has_job == 'true'
         env:
           RELAY_KEY: ${{ secrets.RELAY_KEY }}
         run: |
           mkdir -p public/img
-          cat > mk.js <<'JS_EOF'
-          const fs = require('fs');
-          const [brand, phone, tagline, cta, style, voice, music, t1, p1, t2, p2] = process.argv.slice(2);
-          const scenes = [];
-          if (t1 || p1) scenes.push({text: t1 || brand, photo: 'img/1.jpg'});
-          if (t2 || p2) scenes.push({text: t2 || brand, photo: 'img/2.jpg'});
-          if (!scenes.length) scenes.push({text: brand, photo: 'img/1.jpg'});
-          fs.writeFileSync('props.json', JSON.stringify({brand, phone, tagline, cta, style, voice, music, scenes}));
-          console.log('scenes', scenes.length);
-          JS_EOF
-          node mk.js "$BRAND" "$PHONE" "$TAGLINE" "$CTA" "$STYLE" "$VOICE" "$MUSIC" "$TEXT1" "$PHOTO1" "$TEXT2" "$PHOTO2"
-          C1=$(curl -sL -o public/img/1.jpg -w '%{http_code}' -H "x-relay-key: $RELAY_KEY" "$PHOTO1" || echo ERR)
-          C2=$(curl -sL -o public/img/2.jpg -w '%{http_code}' -H "x-relay-key: $RELAY_KEY" "$PHOTO2" || echo ERR)
-          {
-            echo "photo1: code=$C1 size=$(stat -c%s public/img/1.jpg 2>/dev/null || echo 0) head=$(head -c3 public/img/1.jpg | od -An -tx1 | tr -d ' \n')"
-            echo "photo2: code=$C2 size=$(stat -c%s public/img/2.jpg 2>/dev/null || echo 0) head=$(head -c3 public/img/2.jpg | od -An -tx1 | tr -d ' \n')"
-            echo "voice env: $VOICE"
-          } >> "$GITHUB_STEP_SUMMARY" || true
+          python3 - <<'PY'
+          import json, os, urllib.request
+
+          res = json.load(open('resolved.json', encoding='utf-8'))
+          key = os.environ.get('RELAY_KEY') or ''
+          out = []
+          for i, url in enumerate(res['photos']):
+              dest = 'public/img/%d.jpg' % (i + 1)
+              if not url:
+                  url = 'https://picsum.photos/1080/1920?random=%d' % (i + 1)
+              ok = False
+              try:
+                  req = urllib.request.Request(url, headers={'x-relay-key': key, 'User-Agent': 'ad-studio'})
+                  with urllib.request.urlopen(req, timeout=90) as r:
+                      data = r.read()
+                  if len(data) > 2000:
+                      open(dest, 'wb').write(data)
+                      ok = True
+              except Exception as e:
+                  print('photo %d failed: %s' % (i + 1, str(e)[:120]))
+              out.append({'n': i + 1, 'ok': ok, 'bytes': os.path.getsize(dest) if ok else 0})
+          json.dump(out, open('photos.json', 'w'))
+          print('photos', out)
+          PY
           ls -la public/img
+
       - name: Voice
-        if: steps.poll.outputs.has_job == 'true'
-        run: |
-          python3 -m pip install --quiet edge-tts || true
-          case "$VOICE" in
-            salma) V="ar-EG-SalmaNeural" ;;
-            shakir) V="ar-EG-ShakirNeural" ;;
-            *) V="" ;;
-          esac
-          if [ -n "$V" ]; then
-            python3 -m edge_tts --voice "$V" --text "$TEXT1" --write-media v1.mp3 || true
-            python3 -m edge_tts --voice "$V" --text "$TEXT2" --write-media v2.mp3 || true
-          fi
-          ls -la *.mp3 || true
-      - name: Voice Gemini
         if: steps.poll.outputs.has_job == 'true'
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
-          case "$VOICE" in
-            gemini-*) ;;
-            *) exit 0 ;;
-          esac
-          if [ -z "$GEMINI_API_KEY" ]; then echo "no GEMINI_API_KEY secret; skipping"; exit 0; fi
-          export GV="${VOICE#gemini-}"
-          export SCRIPT="$TEXT1. $TEXT2"
+          python3 -m pip install --quiet edge-tts || true
           python3 - <<'PY'
-          import os, base64, json, urllib.request
-          key = os.environ["GEMINI_API_KEY"]
-          voice = os.environ["GV"]
-          text = os.environ["SCRIPT"].strip()
+          import base64, json, os, subprocess, time, urllib.request
+
+          res = json.load(open('resolved.json', encoding='utf-8'))
+          texts = res['scenes']
+          voice = res['voice']
+          n = len(texts)
           models = ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts", "gemini-2.5-flash-preview-tts"]
-          for m in models:
-              body = json.dumps({
-                  "contents": [{"parts": [{"text": text}]}],
-                  "generationConfig": {
-                      "responseModalities": ["AUDIO"],
-                      "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}},
-                  },
-              }).encode()
-              url = "https://generativelanguage.googleapis.com/v1beta/models/" + m + ":generateContent?key=" + key
-              req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"})
+
+          def dur(path):
               try:
-                  with urllib.request.urlopen(req, timeout=240) as r:
-                      data = json.load(r)
-                  part = data["candidates"][0]["content"]["parts"][0]["inlineData"]
-                  raw = base64.b64decode(part["data"])
-                  open("g1.bin", "wb").write(raw)
-                  print("ok", m, part.get("mimeType"), len(raw))
+                  out = subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', path],
+                                       capture_output=True, text=True, timeout=60).stdout.strip()
+                  return float(out)
+              except Exception:
+                  return 0.0
+
+          def silence(out_path, secs=2.4):
+              subprocess.run(['ffmpeg', '-y', '-f', 'lavfi', '-i', 'anullsrc=r=24000:cl=mono', '-t', '%.2f' % secs, out_path],
+                             capture_output=True)
+
+          def gemini_tts(text, out_path):
+              key = os.environ.get('GEMINI_API_KEY')
+              if not key or not text.strip():
+                  return False
+              name = voice[7:] if voice.startswith('gemini-') else 'Kore'
+              for m in models:
+                  body = json.dumps({
+                      "contents": [{"parts": [{"text": text}]}],
+                      "generationConfig": {
+                          "responseModalities": ["AUDIO"],
+                          "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": name}}},
+                      },
+                  }).encode()
+                  url = "https://generativelanguage.googleapis.com/v1beta/models/" + m + ":generateContent?key=" + key
+                  req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"})
                   try:
-                      open(os.environ.get("GITHUB_STEP_SUMMARY", "summary.md"), "a").write(
-                          "gemini model: " + m + " mime=" + str(part.get("mimeType")) + " bytes=" + str(len(raw)) + "\n")
-                  except Exception:
-                      pass
-                  break
+                      with urllib.request.urlopen(req, timeout=180) as r:
+                          data = json.load(r)
+                      part = data["candidates"][0]["content"]["parts"][0]["inlineData"]
+                      raw = base64.b64decode(part["data"])
+                      open('tmp_tts.bin', 'wb').write(raw)
+                      if raw[:4] == b'RIFF':
+                          cmd = ['ffmpeg', '-y', '-i', 'tmp_tts.bin', '-ar', '24000', out_path]
+                      else:
+                          cmd = ['ffmpeg', '-y', '-f', 's16le', '-ar', '24000', '-ac', '1', '-i', 'tmp_tts.bin', out_path]
+                      subprocess.run(cmd, capture_output=True, timeout=150)
+                      if dur(out_path) > 0.2:
+                          print('gemini ok', m, len(raw))
+                          return True
+                      print('gemini empty audio', m)
+                  except Exception as e:
+                      print('gemini fail', m, str(e)[:140])
+                      time.sleep(2)
+              return False
+
+          def edge_tts(text, out_path, edge_voice):
+              if not text.strip():
+                  return False
+              try:
+                  subprocess.run(['python3', '-m', 'edge_tts', '--voice', edge_voice, '--text', text, '--write-media', out_path],
+                                 capture_output=True, timeout=180)
+                  return dur(out_path) > 0.2
               except Exception as e:
-                  print("tts error", m, e)
+                  print('edge fail', str(e)[:140])
+                  return False
+
+          edge_voice = 'ar-EG-ShakirNeural' if voice == 'shakir' else 'ar-EG-SalmaNeural'
+          use_gemini = voice.startswith('gemini-') and bool(os.environ.get('GEMINI_API_KEY'))
+          ok = True
+
+          if voice != 'none':
+              if use_gemini:
+                  for i, t in enumerate(texts):
+                      if not t.strip():
+                          silence('v%d.mp3' % (i + 1))
+                          continue
+                      if not gemini_tts(t, 'v%d.mp3' % (i + 1)):
+                          ok = False
+                          break
+                  if not ok:
+                      print('gemini failed; switching the whole video to Edge')
+                      for f in os.listdir('.'):
+                          if f.startswith('v') and f.endswith('.mp3'):
+                              os.remove(f)
+              if not use_gemini or not ok:
+                  for i, t in enumerate(texts):
+                      if not t.strip():
+                          silence('v%d.mp3' % (i + 1))
+                          continue
+                      if not edge_tts(t, 'v%d.mp3' % (i + 1), edge_voice):
+                          print('edge failed on scene', i + 1)
+
+          durs = []
+          for i in range(n):
+              p = 'v%d.mp3' % (i + 1)
+              d = dur(p) if os.path.exists(p) else 0.0
+              if d <= 0.2:
+                  silence(p)
+                  d = 2.4
+              durs.append(round(d, 2))
+          frames = [max(60, int(round((d + 0.45) * 30))) for d in durs]
+          json.dump({'durations': durs, 'frames': frames}, open('durations.json', 'w'))
+          print('voice', voice, 'durations', durs, 'frames', frames)
           PY
-          rm -f v1.mp3 v2.mp3
-          if [ -f g1.bin ]; then
-            if [ "$(head -c 4 g1.bin)" = "RIFF" ]; then
-              ffmpeg -y -i g1.bin -ar 24000 v1.mp3 || true
-            else
-              ffmpeg -y -f s16le -ar 24000 -ac 1 -i g1.bin v1.mp3 || true
-            fi
-          fi
-          if [ ! -f v1.mp3 ]; then
-            echo "gemini failed; falling back to Edge Salma"
-            python3 -m pip install --quiet edge-tts || true
-            python3 -m edge_tts --voice ar-EG-SalmaNeural --text "$TEXT1" --write-media v1.mp3 || true
-            python3 -m edge_tts --voice ar-EG-SalmaNeural --text "$TEXT2" --write-media v2.mp3 || true
-          fi
           ls -la v*.mp3 || true
-          echo "gemini: voice=$VOICE v1=$([ -f v1.mp3 ] && echo yes || echo no) v2=$([ -f v2.mp3 ] && echo yes || echo no)" >> "$GITHUB_STEP_SUMMARY" || true
+
+      - name: Compose
+        if: steps.poll.outputs.has_job == 'true'
+        run: |
+          python3 - <<'PY'
+          import json
+          res = json.load(open('resolved.json', encoding='utf-8'))
+          d = json.load(open('durations.json'))
+          scenes = []
+          for i, text in enumerate(res['scenes']):
+              scenes.append({'photo': 'img/%d.jpg' % (i + 1), 'text': text, 'frames': d['frames'][i]})
+          props = {'brand': res['brand'], 'phone': res['phone'], 'tagline': res['tagline'],
+                   'cta': res['cta'], 'style': res['style'], 'voice': res['voice'], 'music': res['music'],
+                   'scenes': scenes}
+          json.dump(props, open('props.json', 'w', encoding='utf-8'), ensure_ascii=False)
+          print('props scenes', len(scenes), 'frames', [s['frames'] for s in scenes])
+          PY
+
       - name: Render
         if: steps.poll.outputs.has_job == 'true'
         run: npx remotion render src/index.ts Ad out.mp4 --props=props.json --codec=h264 --crf=22 --concurrency=2
@@ -1012,37 +1124,63 @@ jobs:
         if: steps.poll.outputs.has_job == 'true'
         run: |
           if [ "$MUSIC" = "off" ]; then exit 0; fi
-          ffmpeg -y -f lavfi -i "aevalsrc=0.10*sin(2*PI*196*t)+0.07*sin(2*PI*246.94*t)+0.06*sin(2*PI*293.66*t)+0.04*sin(2*PI*392*t):d=16:s=44100" -af "afade=t=in:st=0:d=1.2,afade=t=out:st=13:d=3,volume=0.55" -c:a aac -b:a 128k bed.m4a || true
+          ffmpeg -y -f lavfi -i "aevalsrc=0.10*sin(2*PI*196*t)+0.07*sin(2*PI*246.94*t)+0.06*sin(2*PI*293.66*t)+0.04*sin(2*PI*392*t):d=90:s=44100" -af "afade=t=in:st=0:d=1.2,volume=0.55" -c:a aac -b:a 128k bed.m4a || true
           ls -la bed.m4a || true
+
       - name: Mux
         if: steps.poll.outputs.has_job == 'true'
         run: |
-          IDX=1
-          INS=""
-          FG=""
-          MIX=""
-          if [ -f bed.m4a ]; then INS="$INS -stream_loop -1 -i bed.m4a"; FG="$FG[$IDX:a]volume=0.20[bed];"; MIX="$MIX[bed]"; IDX=$((IDX+1)); fi
-          K=0
-          for f in v1.mp3 v2.mp3; do
-            if [ -f "$f" ]; then
-              MS=$(( (74 + K*80) * 1000 / 30 ))
-              INS="$INS -i $f"
-              FG="$FG[$IDX:a]adelay=${MS}|${MS},volume=1.0[v$K];"
-              MIX="$MIX[v$K]"
-              IDX=$((IDX+1))
-              K=$((K+1))
-            fi
-          done
-          if [ -n "$MIX" ]; then
-            FG="$FG${MIX}amix=inputs=$((IDX-1)):duration=longest:normalize=0,apad[aout]"
-            ffmpeg -y -i out.mp4 $INS -filter_complex "$FG" -map 0:v -map "[aout]" -c:v copy -c:a aac -b:a 160k -shortest final.mp4
-          else
-            cp out.mp4 final.mp4
-          fi
-          mkdir -p renders
-          NAME="${JOB_ID:-$GITHUB_RUN_NUMBER}"
-          cp final.mp4 "renders/${NAME}.mp4"
+          python3 - <<'PY'
+          import json, os, subprocess
+
+          fps = 30
+          HOOK, OVERLAP, END = 84, 10, 72
+          frames = json.load(open('durations.json'))['frames']
+          starts = []
+          at = HOOK - OVERLAP
+          for f in frames:
+              starts.append(at)
+              at += f - OVERLAP
+          total_secs = (at + END) / float(fps)
+
+          args = ['ffmpeg', '-y', '-i', 'out.mp4']
+          filters = []
+          mixes = []
+          idx = 1
+          if os.path.exists('bed.m4a'):
+              args += ['-stream_loop', '-1', '-i', 'bed.m4a']
+              filters.append('[%d:a]volume=0.18[bed]' % idx)
+              mixes.append('[bed]')
+              idx += 1
+          for i, st in enumerate(starts):
+              f = 'v%d.mp3' % (i + 1)
+              if not os.path.exists(f):
+                  continue
+              ms = int(round(st / float(fps) * 1000))
+              args += ['-i', f]
+              filters.append('[%d:a]adelay=%d|%d,volume=1.0[v%d]' % (idx, ms, ms, i))
+              mixes.append('[v%d]' % i)
+              idx += 1
+
+          if mixes:
+              fade = max(0.5, total_secs - 1.0)
+              filters.append(''.join(mixes) + 'amix=inputs=%d:duration=longest:normalize=0,apad,afade=t=out:st=%.2f:d=1.0[aout]' % (len(mixes), fade))
+              args += ['-filter_complex', ';'.join(filters), '-map', '0:v', '-map', '[aout]',
+                       '-c:v', 'copy', '-c:a', 'aac', '-b:a', '160k', '-shortest', 'final.mp4']
+              r = subprocess.run(args)
+              if r.returncode != 0:
+                  print('mux failed; keeping the silent video')
+                  subprocess.run(['cp', 'out.mp4', 'final.mp4'])
+          else:
+              subprocess.run(['cp', 'out.mp4', 'final.mp4'])
+
+          os.makedirs('renders', exist_ok=True)
+          name = os.environ.get('JOB_ID') or os.environ.get('GITHUB_RUN_NUMBER') or 'out'
+          subprocess.run(['cp', 'final.mp4', 'renders/%s.mp4' % name])
+          print('total seconds', round(total_secs, 2), 'renders', os.listdir('renders'))
+          PY
           ls -la renders
+
       - name: Publish
         if: steps.poll.outputs.has_job == 'true'
         run: |
