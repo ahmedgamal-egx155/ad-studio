@@ -73,6 +73,11 @@
 .idea.off{opacity:.55;cursor:not-allowed}
 .idea .why{display:block;margin-top:6px;font-size:12.5px;color:#ffb4a8;line-height:1.5}
 .idea .warn{display:block;margin-top:6px;font-size:12px;color:#e8c07d;line-height:1.5}
+.pick-btn{background:#0e0e12;border:1px solid var(--line);border-radius:12px;padding:11px 8px;text-align:center;cursor:pointer;color:var(--text);font-family:inherit;font-size:13.5px;line-height:1.35}
+.pick-btn b{display:block;font-size:14.5px;font-weight:800}
+.pick-btn small{color:var(--muted);font-size:11px}
+.pick-btn.on{border-color:var(--gold);background:linear-gradient(180deg,#2a2214,#1a150d);box-shadow:0 0 0 1px rgba(232,192,125,.25) inset}
+.pick-btn .sw{display:block;width:22px;height:22px;border-radius:50%;margin:0 auto 6px;border:1px solid #00000055}
 </style>
 </head>
 <body>
@@ -125,6 +130,14 @@
           <select name="music"><option value="on">موسيقى خفيفة</option><option value="off">بدون</option></select>
         </div>
       </div>
+    </div>
+
+    <div class="card hidden" id="designCard">
+      <label>التصميم</label>
+      <div class="styles" id="themeRow"></div>
+      <label style="margin-top:14px;display:block">اللون</label>
+      <div class="styles" id="colourRow"></div>
+      <div class="note" style="text-align:right;margin-top:8px">الشكل واللون بيتغيروا من غير ما تغيّر الفكرة.</div>
     </div>
 
     <div class="card">
@@ -226,6 +239,64 @@ document.querySelectorAll('.style-btn').forEach(b => {
     style = b.dataset.v;
   });
 });
+
+/* ---------- design (theme) + colour ---------- */
+// Both rows are meant to come from the template builder's contract. Until that contract lands
+// this list is a placeholder and the card is removed from the page, so nothing ships on a guess.
+const SHOW_DESIGN_UI = false;
+const THEMES = [
+  { id: 'minimal', label: 'بسيط', hint: 'مساحات فاضية وخط كبير' },
+  { id: 'bold', label: 'جريء', hint: 'ألوان قوية وتكوين تقيل' },
+  { id: 'editorial', label: 'مجلات', hint: 'شغل مرتب شبه الطباعة' },
+];
+const COLOURS = [
+  { id: 'gold', label: 'ذهبي', hex: '#E8B75A' },
+  { id: 'green', label: 'أخضر', hex: '#1F6F5C' },
+  { id: 'red', label: 'أحمر', hex: '#FF2D2D' },
+  { id: 'blue', label: 'أزرق', hex: '#2E5BFF' },
+  { id: 'white', label: 'أبيض', hex: '#F4F1EC' },
+];
+let theme = THEMES[0].id;
+let accent = COLOURS[0].hex;
+
+function buildRow(el, list, current, onPick, swatch) {
+  el.innerHTML = '';
+  list.forEach((item) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'pick-btn' + (item.id === current ? ' on' : '');
+    b.dataset.v = item.id;
+    if (swatch) {
+      const sw = document.createElement('span');
+      sw.className = 'sw';
+      sw.style.background = item.hex;
+      b.appendChild(sw);
+      b.appendChild(document.createTextNode(item.label));
+    } else {
+      const t = document.createElement('b');
+      t.textContent = item.label;
+      b.appendChild(t);
+      const h = document.createElement('small');
+      h.textContent = item.hint || '';
+      b.appendChild(h);
+    }
+    b.addEventListener('click', () => {
+      el.querySelectorAll('.pick-btn').forEach((x) => x.classList.remove('on'));
+      b.classList.add('on');
+      onPick(item);
+    });
+    el.appendChild(b);
+  });
+}
+
+(function designUI() {
+  const card = document.getElementById('designCard');
+  if (!card) return;
+  if (!SHOW_DESIGN_UI) { card.remove(); return; }
+  card.classList.remove('hidden');
+  buildRow(document.getElementById('themeRow'), THEMES, theme, (i) => { theme = i.id; }, false);
+  buildRow(document.getElementById('colourRow'), COLOURS, COLOURS[0].id, (i) => { accent = i.hex; }, true);
+})();
 
 /* ---------- photos ---------- */
 
@@ -532,6 +603,7 @@ async function startRender(ideaId, chunks, noPhotos) {
     brand: fd.get('brand'), phone: fd.get('phone'), cta: fd.get('cta'),
     tagline: fd.get('tagline'),
     style, voice: fd.get('voice'), music: fd.get('music'),
+    ...(SHOW_DESIGN_UI ? { theme, accent } : {}),
     idea: ideaId,
     scenes: chunks,
     photos: noPhotos ? [] : photos.map(p => ({ mime: p.mime, b64: p.b64 })),
