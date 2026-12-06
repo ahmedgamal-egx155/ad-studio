@@ -20,18 +20,28 @@
   .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
   label{display:block;font-size:12.5px;color:#cfc9bb;margin:8px 0 6px;font-weight:700}
   input[type=text],select,textarea{width:100%;background:#0e0e12;border:1px solid var(--line);color:var(--text);border-radius:11px;padding:11px 12px;font-family:inherit;font-size:14.5px;outline:none}
-  input[type=text]:focus,select:focus{border-color:#6b5730}
+  input[type=text]:focus,select:focus,textarea:focus{border-color:#6b5730}
+  textarea{min-height:118px;line-height:1.75;resize:vertical}
   .styles{display:grid;grid-template-columns:1fr 1fr;gap:9px}
   .style-btn{background:#0e0e12;border:1px solid var(--line);border-radius:12px;padding:11px 8px;text-align:center;cursor:pointer;color:var(--text);font-family:inherit;font-size:13.5px;line-height:1.35}
   .style-btn b{display:block;font-size:14.5px;font-weight:800}
   .style-btn small{color:var(--muted);font-size:11px}
   .style-btn.on{border-color:var(--gold);background:linear-gradient(180deg,#2a2214,#1a150d);box-shadow:0 0 0 1px rgba(232,192,125,.25) inset}
-  .shots{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-  .shot{position:relative;border:1px dashed #3a3a44;border-radius:13px;height:132px;display:grid;place-items:center;overflow:hidden;background:#0e0e12;cursor:pointer}
+  .shots{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
+  .shot{position:relative;border:1px dashed #3a3a44;border-radius:13px;height:104px;display:grid;place-items:center;overflow:hidden;background:#0e0e12;cursor:pointer;margin:0}
   .shot input{display:none}
-  .shot img{width:100%;height:100%;object-fit:cover;display:none}
-  .shot .hint{font-size:12px;color:var(--muted);text-align:center;padding:0 8px}
-  .go{width:100%;border:0;border-radius:14px;padding:16px;font-size:17px;font-weight:900;font-family:inherit;color:#20180a;background:linear-gradient(180deg,var(--gold2),var(--gold));cursor:pointer;margin-top:6px}
+  .shot img{width:100%;height:100%;object-fit:cover;display:block}
+  .shot .hint{font-size:12px;color:var(--muted);text-align:center;padding:0 6px;line-height:1.5}
+  .shot .rm{position:absolute;top:5px;left:5px;width:24px;height:24px;border-radius:50%;border:0;background:rgba(0,0,0,.72);color:#fff;font-size:15px;line-height:1;cursor:pointer;font-family:inherit;padding:0}
+  .shot .num{position:absolute;bottom:5px;right:5px;background:rgba(0,0,0,.7);color:var(--gold2);font-size:11px;font-weight:800;border-radius:8px;padding:2px 7px}
+  .shot.add{border-style:dashed;border-color:#4a4132}
+  .plan{margin-top:10px;display:flex;flex-direction:column;gap:8px}
+  .plan .it{display:flex;gap:10px;align-items:flex-start;background:#0e0e12;border:1px solid var(--line);border-radius:12px;padding:9px 10px}
+  .plan .it img{width:38px;height:48px;object-fit:cover;border-radius:7px;flex:0 0 auto}
+  .plan .it .tx{font-size:13px;line-height:1.65;color:#ded9cd}
+  .plan .it .sec{font-size:11px;color:var(--muted);margin-top:3px}
+  .plan .none{font-size:12.5px;color:var(--muted);line-height:1.6}
+  .go{width:100%;border:0;border-radius:14px;padding:16px;font-size:17px;font-weight:900;font-family:inherit;color:#20180a;background:linear-gradient(180deg,var(--gold2),var(--gold));cursor:pointer;margin-top:12px}
   .go:disabled{opacity:.55}
   .note{font-size:12px;color:var(--muted);text-align:center;margin-top:10px;line-height:1.6}
   .steps{list-style:none;padding:0;margin:6px 0 0}
@@ -57,7 +67,7 @@
     <div class="logo"><span>ق</span></div>
     <div>
       <h1>صانع الإعلانات</h1>
-      <div class="sub">اكتب، اختار ستايل وصوت، وزر واحد يطلعلك الفيديو</div>
+      <div class="sub">حط صورك، اكتب الكلام مرة واحدة، وزر واحد يطلعلك الفيديو</div>
     </div>
   </header>
 
@@ -71,10 +81,6 @@
       </div>
       <label>جملة تعريفية</label>
       <input type="text" name="tagline" value="بن مختار يدويًا" />
-      <label>سطر المشهد الأول</label>
-      <input type="text" name="text1" value="إسبريسو مضبوط كل يوم" />
-      <label>سطر المشهد التاني</label>
-      <input type="text" name="text2" value="حبوب مختارة من أفضل المزارع" />
     </div>
 
     <div class="card">
@@ -108,14 +114,27 @@
     </div>
 
     <div class="card">
-      <label>الصور (اختياري، صورتين)</label>
-      <div class="shots">
-        <label class="shot"><input type="file" accept="image/*" data-n="1" /><img alt="" /><span class="hint">صورة المشهد 1</span></label>
-        <label class="shot"><input type="file" accept="image/*" data-n="2" /><img alt="" /><span class="hint">صورة المشهد 2</span></label>
+      <label>الصور</label>
+      <div class="shots" id="shots">
+        <label class="shot add" id="addTile">
+          <input type="file" accept="image/*" multiple id="pick" />
+          <span class="hint">+ ضيف صور<br><small>كذا صورة مرة واحدة عادي</small></span>
+        </label>
       </div>
-      <label class="fld" style="display:block;margin:10px 0">
+      <div class="note" id="count" style="text-align:right;margin-top:8px">مفيش صور لسه</div>
+    </div>
+
+    <div class="card">
+      <label>نص الفيديو</label>
+      <textarea id="script" placeholder="اكتب كل الكلام اللي عايزه في الفيديو هنا… تقدر تكتب كذا سطر، والتقسيم على الصور بيحصل لوحده."></textarea>
+      <div class="plan" id="plan"></div>
+      <div class="note" id="est" style="text-align:right"></div>
+    </div>
+
+    <div class="card">
+      <label class="fld" style="display:block;margin:0 0 10px">
         <span style="font-size:14px">كود الدخول (مرة واحدة، هيتحفظ على الموبايل)</span>
-        <input id="pass" name="pass" type="password" autocomplete="current-password" inputmode="text" style="width:100%;padding:12px;border-radius:12px;border:1px solid #ddd;font-size:16px" />
+        <input id="pass" name="pass" type="password" autocomplete="current-password" inputmode="text" style="width:100%;padding:12px;border-radius:12px;border:1px solid #2a2a33;background:#0e0e12;color:#f3f1ec;font-size:16px;margin-top:6px" />
       </label>
       <button class="go" id="go" type="submit">اعمل الفيديو دلوقتي</button>
       <div class="note" id="note">الفيديو بياخد من دقيقة لتلاتة. سيب الصفحة مفتوحة وهيظهر هنا لما يخلص.</div>
@@ -150,6 +169,7 @@
 <script>
 const WORKER_URL = "https://ad-studio-relay.ahmedgamal155199.workers.dev";
 const PASS_STORE = "adstudio_pass";
+const MAX_PHOTOS = 20;
 const passEl = document.getElementById('pass');
 if (passEl) passEl.value = localStorage.getItem(PASS_STORE) || '';
 function ownerPass() {
@@ -169,8 +189,15 @@ const result = document.getElementById('result');
 const bar = document.getElementById('bar');
 const elapsedEl = document.getElementById('elapsed');
 const steps = [...document.querySelectorAll('#steps li')];
-const files = {1:null, 2:null};
+const shotsEl = document.getElementById('shots');
+const addTile = document.getElementById('addTile');
+const pick = document.getElementById('pick');
+const countEl = document.getElementById('count');
+const planEl = document.getElementById('plan');
+const estEl = document.getElementById('est');
+const scriptEl = document.getElementById('script');
 let style = 'elegant';
+const photos = [];
 
 document.querySelectorAll('.style-btn').forEach(b => {
   b.addEventListener('click', () => {
@@ -180,19 +207,7 @@ document.querySelectorAll('.style-btn').forEach(b => {
   });
 });
 
-document.querySelectorAll('.shot input').forEach(inp => {
-  inp.addEventListener('change', async () => {
-    const file = inp.files && inp.files[0];
-    if (!file) return;
-    const n = inp.dataset.n;
-    const img = inp.parentElement.querySelector('img');
-    const hint = inp.parentElement.querySelector('.hint');
-    img.src = URL.createObjectURL(file);
-    img.style.display = 'block';
-    hint.style.display = 'none';
-    files[n] = await shrink(file);
-  });
-});
+/* ---------- photos ---------- */
 
 function shrink(file) {
   return new Promise((resolve, reject) => {
@@ -205,15 +220,135 @@ function shrink(file) {
       w = Math.round(w * r); h = Math.round(h * r);
       const c = document.createElement('canvas');
       c.width = w; c.height = h;
-      c.getContext('2d').drawImage(im, 0, 0, w, h);
-      const data = c.toDataURL('image/jpeg', 0.82).split(',')[1];
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(im, 0, 0, w, h);
+      const dataUrl = c.toDataURL('image/jpeg', 0.82);
       URL.revokeObjectURL(url);
-      resolve({ mime: 'image/jpeg', b64: data });
+      resolve({ mime: 'image/jpeg', b64: dataUrl.split(',')[1], thumb: dataUrl });
     };
-    im.onerror = reject;
+    im.onerror = () => { URL.revokeObjectURL(url); reject(new Error('bad image')); };
     im.src = url;
   });
 }
+
+function renderShots() {
+  [...shotsEl.querySelectorAll('.shot:not(.add)')].forEach(n => n.remove());
+  photos.forEach((p, i) => {
+    const d = document.createElement('div');
+    d.className = 'shot';
+    const img = document.createElement('img');
+    img.src = p.thumb;
+    img.alt = '';
+    const num = document.createElement('span');
+    num.className = 'num';
+    num.textContent = String(i + 1);
+    const rm = document.createElement('button');
+    rm.type = 'button';
+    rm.className = 'rm';
+    rm.textContent = '×';
+    rm.setAttribute('aria-label', 'امسح الصورة');
+    rm.addEventListener('click', () => { photos.splice(i, 1); renderShots(); renderPlan(); });
+    d.appendChild(img); d.appendChild(num); d.appendChild(rm);
+    shotsEl.insertBefore(d, addTile);
+  });
+  countEl.textContent = photos.length
+    ? photos.length + ' صورة' + (photos.length >= MAX_PHOTOS ? ' (أقصى عدد 20)' : '')
+    : 'مفيش صور لسه';
+  addTile.style.display = photos.length >= MAX_PHOTOS ? 'none' : 'grid';
+}
+
+pick.addEventListener('change', async () => {
+  const list = [...(pick.files || [])].slice(0, MAX_PHOTOS - photos.length);
+  pick.value = '';
+  if (!list.length) return;
+  countEl.textContent = 'بيجهّز الصور…';
+  for (const file of list) {
+    try { photos.push(await shrink(file)); } catch (e) {}
+  }
+  renderShots();
+  renderPlan();
+});
+
+/* ---------- split the script across the photos ---------- */
+
+function splitScript(raw, n) {
+  const t = String(raw || '').replace(/\r/g, '').trim();
+  if (!t) return [];
+  let units = t.split(/\n+/)
+    .flatMap(line => line.split(/(?<=[.!?؟…])\s+/))
+    .map(s => s.trim())
+    .filter(Boolean);
+  if (units.length < n) {
+    const words = t.split(/\s+/).filter(Boolean);
+    const per = Math.max(1, Math.ceil(words.length / n));
+    units = [];
+    for (let i = 0; i < words.length; i += per) units.push(words.slice(i, i + per).join(' '));
+  }
+  const total = units.reduce((a, u) => a + u.length, 0) || 1;
+  const out = [];
+  let cur = [], len = 0;
+  for (let i = 0; i < units.length; i++) {
+    cur.push(units[i]);
+    len += units[i].length;
+    const left = units.length - 1 - i;
+    const buckets = n - out.length;
+    const due = len >= (total / n) * (out.length + 1) - (total / n) * 0.25;
+    if (buckets > 1 && (due || left < buckets - 1)) {
+      out.push(cur.join(' ').trim());
+      cur = []; len = 0;
+    }
+  }
+  if (cur.length) out.push(cur.join(' ').trim());
+  while (out.length < n) out.push('');
+  return out.slice(0, n);
+}
+
+function secondsFor(text) {
+  const words = (text || '').split(/\s+/).filter(Boolean).length;
+  return Math.max(2.2, words / 2.4 + 0.7);
+}
+
+function renderPlan() {
+  const n = photos.length;
+  const chunks = n ? splitScript(scriptEl.value, n) : [];
+  planEl.innerHTML = '';
+  estEl.textContent = '';
+  if (!n) {
+    planEl.innerHTML = '<div class="none">ضيف صور الأول، والنص هيتقسم عليها لوحده.</div>';
+    return;
+  }
+  if (!chunks.some(c => c)) {
+    planEl.innerHTML = '<div class="none">اكتب نص الفيديو، وهتشوف هنا إزاي اتقسم على ' + n + ' صورة.</div>';
+    return;
+  }
+  let total = 0;
+  chunks.forEach((chunk, i) => {
+    const sec = secondsFor(chunk);
+    total += sec;
+    const it = document.createElement('div');
+    it.className = 'it';
+    const img = document.createElement('img');
+    img.src = photos[i].thumb;
+    img.alt = '';
+    const tx = document.createElement('div');
+    const p = document.createElement('div');
+    p.className = 'tx';
+    p.textContent = chunk || '—';
+    const s = document.createElement('div');
+    s.className = 'sec';
+    s.textContent = 'صورة ' + (i + 1) + ' · حوالي ' + sec.toFixed(1) + ' ثانية';
+    tx.appendChild(p); tx.appendChild(s);
+    it.appendChild(img); it.appendChild(tx);
+    planEl.appendChild(it);
+  });
+  estEl.textContent = 'المدة التقديرية للفيديو: حوالي ' + Math.round(total + 5.4) + ' ثانية (' + n + ' مشهد).';
+}
+
+scriptEl.addEventListener('input', renderPlan);
+
+/* ---------- progress ---------- */
 
 function setStep(name, doneUpTo) {
   steps.forEach(li => {
@@ -240,12 +375,16 @@ async function headOk(url) {
 f.addEventListener('submit', async (ev) => {
   ev.preventDefault();
   err.classList.add('hidden');
+  if (!photos.length) { showErr('ضيف صورة واحدة على الأقل الأول.'); return; }
+  const chunks = splitScript(scriptEl.value, photos.length);
+  if (!chunks.some(c => c)) { showErr('اكتب نص الفيديو الأول.'); return; }
   const fd = new FormData(f);
   const payload = {
     brand: fd.get('brand'), phone: fd.get('phone'), cta: fd.get('cta'),
-    tagline: fd.get('tagline'), text1: fd.get('text1'), text2: fd.get('text2'),
+    tagline: fd.get('tagline'),
     style, voice: fd.get('voice'), music: fd.get('music'),
-    photos: [files[1], files[2]].filter(Boolean),
+    scenes: chunks,
+    photos: photos.map(p => ({ mime: p.mime, b64: p.b64 })),
   };
 
   go.disabled = true;
@@ -278,10 +417,8 @@ f.addEventListener('submit', async (ev) => {
   setStep('queued', ['sent', 'queued']);
   const started = Date.now();
   const mp4 = PAGES + '/renders/' + id + '.mp4';
-  let polls = 0;
 
   const timer = setInterval(async () => {
-    polls++;
     const secs = Math.round((Date.now() - started) / 1000);
     elapsedEl.textContent = 'مستنيين ' + secs + ' ثانية…';
     if (secs > 90) setStep('rendering', ['sent', 'queued', 'rendering']);
@@ -301,7 +438,7 @@ f.addEventListener('submit', async (ev) => {
       go.disabled = false;
       return;
     }
-    if (secs > 900) {
+    if (secs > 1500) {
       clearInterval(timer);
       elapsedEl.textContent = '';
       showErr('الطلب واخد وقت أطول من المتوقع. جرّب تحدّث الصفحة بعد شوية أو ابعت تاني.');
@@ -317,24 +454,18 @@ document.getElementById('again').addEventListener('click', () => {
   f.scrollIntoView({ behavior: 'smooth', block: 'start' });
 });
 
-// fallback link (old GitHub path) so the page still works if the relay is down
-const lines = () => {
-  const fd = new FormData(f);
-  const out = [];
-  ['brand','phone','tagline','cta','text1','text2'].forEach(k => {
-    const v = (fd.get(k) || '').toString().trim();
-    if (v) out.push(k + ': ' + v);
-  });
-  out.push('style: ' + style);
-  out.push('voice: ' + fd.get('voice'));
-  out.push('music: ' + fd.get('music'));
-  return out;
-};
+/* fallback link so the page still works if the relay is down */
 document.getElementById('ghlink').addEventListener('click', (e) => {
   e.preventDefault();
-  const title = 'إعلان: ' + (new FormData(f).get('brand') || '');
-  window.open(GH + '?title=' + encodeURIComponent(title) + '&body=' + encodeURIComponent(lines().join('\n')), '_blank');
+  const fd = new FormData(f);
+  const body = ['brand: ' + (fd.get('brand') || ''), 'style: ' + style, 'voice: ' + fd.get('voice')];
+  body.push('script: ' + (scriptEl.value || '').replace(/\n/g, ' '));
+  const title = 'إعلان: ' + (fd.get('brand') || '');
+  window.open(GH + '?title=' + encodeURIComponent(title) + '&body=' + encodeURIComponent(body.join('\n')), '_blank');
 });
+
+renderShots();
+renderPlan();
 </script>
 </body>
 </html>
