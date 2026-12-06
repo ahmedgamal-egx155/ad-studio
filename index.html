@@ -475,6 +475,9 @@ function showIdeas(list) {
     b.className = 'idea' + (st.block ? ' off' : '');
     const img = document.createElement('img');
     img.className = 'th'; img.alt = ''; img.loading = 'lazy';
+    // where the banner crop sits inside the vertical frame, per concept
+    const bannerPos = { 'countdown': '50% 0%', 'steps': '50% 34%', 'comparison': '50% 44%' };
+    img.style.objectPosition = bannerPos[idea.id] || '50% 42%';
     img.src = 'thumbs/' + idea.id + '.jpg';
     img.onerror = () => { img.style.display = 'none'; };
     const tx = document.createElement('div'); tx.className = 'tx';
