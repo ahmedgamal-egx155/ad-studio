@@ -67,7 +67,7 @@
     <div class="logo"><span>ق</span></div>
     <div>
       <h1>صانع الإعلانات</h1>
-      <div class="sub">حط صورك، اكتب الكلام مرة واحدة، وزر واحد يطلعلك الفيديو</div>
+      <div class="sub">حط صورك أو سيبها فاضية، اكتب الكلام مرة واحدة، وزر واحد يطلعلك الفيديو</div>
     </div>
   </header>
 
@@ -122,6 +122,7 @@
         </label>
       </div>
       <div class="note" id="count" style="text-align:right;margin-top:8px">مفيش صور لسه</div>
+      <div class="note" style="text-align:right;margin-top:6px;color:#b9a67f">مش لازم صور. لو سيبتها فاضية، هنقرا النص ونجيب الصور بنفسنا.</div>
     </div>
 
     <div class="card">
@@ -273,13 +274,29 @@ pick.addEventListener('change', async () => {
 
 /* ---------- split the script across the photos ---------- */
 
-function splitScript(raw, n) {
+const MAX_AUTO = 6;
+
+function unitsOf(raw) {
   const t = String(raw || '').replace(/\r/g, '').trim();
   if (!t) return [];
-  let units = t.split(/\n+/)
+  return t.split(/\n+/)
     .flatMap(line => line.split(/(?<=[.!?؟…])\s+/))
     .map(s => s.trim())
     .filter(Boolean);
+}
+
+/* no photos: the script decides how many scenes, capped so the video stays short */
+function autoScenes(raw) {
+  const units = unitsOf(raw);
+  if (!units.length) return [];
+  if (units.length <= MAX_AUTO) return units;
+  return splitScript(raw, MAX_AUTO).filter(Boolean);
+}
+
+function splitScript(raw, n) {
+  const t = String(raw || '').replace(/\r/g, '').trim();
+  if (!t) return [];
+  let units = unitsOf(raw);
   if (units.length < n) {
     const words = t.split(/\s+/).filter(Boolean);
     const per = Math.max(1, Math.ceil(words.length / n));
@@ -311,11 +328,12 @@ function secondsFor(text) {
 
 function renderPlan() {
   const n = photos.length;
-  const chunks = n ? splitScript(scriptEl.value, n) : [];
+  const auto = !n;
+  const chunks = n ? splitScript(scriptEl.value, n) : autoScenes(scriptEl.value);
   planEl.innerHTML = '';
   estEl.textContent = '';
-  if (!n) {
-    planEl.innerHTML = '<div class="none">ضيف صور الأول، والنص هيتقسم عليها لوحده.</div>';
+  if (!n && !chunks.length) {
+    planEl.innerHTML = '<div class="none">مش لازم صور. اكتب النص وهنقسمه لوحدنا ونعمل صورة لكل جزء.</div>';
     return;
   }
   if (!chunks.some(c => c)) {
@@ -328,8 +346,13 @@ function renderPlan() {
     total += sec;
     const it = document.createElement('div');
     it.className = 'it';
-    const img = document.createElement('img');
-    img.src = photos[i].thumb;
+    const img = document.createElement(auto ? 'div' : 'img');
+    if (auto) {
+      img.style.cssText = 'width:38px;height:48px;border-radius:7px;flex:0 0 auto;background:linear-gradient(160deg,#2a2214,#e8c07d);display:grid;place-items:center;font-size:16px;color:#20180a';
+      img.textContent = '✨';
+    } else {
+      img.src = photos[i].thumb;
+    }
     img.alt = '';
     const tx = document.createElement('div');
     const p = document.createElement('div');
@@ -337,12 +360,12 @@ function renderPlan() {
     p.textContent = chunk || '—';
     const s = document.createElement('div');
     s.className = 'sec';
-    s.textContent = 'صورة ' + (i + 1) + ' · حوالي ' + sec.toFixed(1) + ' ثانية';
+    s.textContent = (auto ? 'مشهد ' + (i + 1) + ' · صورة من النص' : 'صورة ' + (i + 1)) + ' · حوالي ' + sec.toFixed(1) + ' ثانية';
     tx.appendChild(p); tx.appendChild(s);
     it.appendChild(img); it.appendChild(tx);
     planEl.appendChild(it);
   });
-  estEl.textContent = 'المدة التقديرية للفيديو: حوالي ' + Math.round(total + 5.4) + ' ثانية (' + n + ' مشهد).';
+  estEl.textContent = 'المدة التقديرية للفيديو: حوالي ' + Math.round(total + 5.4) + ' ثانية (' + chunks.length + ' مشهد)' + (auto ? ' — والصور هتتعمل من النص.' : '.');
 }
 
 scriptEl.addEventListener('input', renderPlan);
@@ -374,9 +397,9 @@ async function headOk(url) {
 f.addEventListener('submit', async (ev) => {
   ev.preventDefault();
   err.classList.add('hidden');
-  if (!photos.length) { showErr('ضيف صورة واحدة على الأقل الأول.'); return; }
-  const chunks = splitScript(scriptEl.value, photos.length);
-  if (!chunks.some(c => c)) { showErr('اكتب نص الفيديو الأول.'); return; }
+  const auto = !photos.length;
+  const chunks = auto ? autoScenes(scriptEl.value) : splitScript(scriptEl.value, photos.length);
+  if (!chunks.some(c => c)) { showErr(auto ? 'اكتب نص الفيديو الأول (أو ضيف صور).' : 'اكتب نص الفيديو الأول.'); return; }
   const fd = new FormData(f);
   const payload = {
     brand: fd.get('brand'), phone: fd.get('phone'), cta: fd.get('cta'),
@@ -385,6 +408,9 @@ f.addEventListener('submit', async (ev) => {
     scenes: chunks,
     photos: photos.map(p => ({ mime: p.mime, b64: p.b64 })),
   };
+  note.textContent = auto
+    ? 'مفيش صور، فهنعمل صورة لكل مشهد من النص. الفيديو ممكن ياخد لحد ٨ دقايق. سيب الصفحة مفتوحة وهيظهر هنا لما يخلص.'
+    : 'الفيديو بياخد من دقيقة لتلاتة. سيب الصفحة مفتوحة وهيظهر هنا لما يخلص.';
 
   go.disabled = true;
   note.classList.add('hidden');
@@ -437,7 +463,7 @@ f.addEventListener('submit', async (ev) => {
       go.disabled = false;
       return;
     }
-    if (secs > 1500) {
+    if (secs > 2400) {
       clearInterval(timer);
       elapsedEl.textContent = '';
       showErr('الطلب واخد وقت أطول من المتوقع. جرّب تحدّث الصفحة بعد شوية أو ابعت تاني.');

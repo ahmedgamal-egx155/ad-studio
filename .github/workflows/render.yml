@@ -44,7 +44,7 @@ jobs:
   render:
     if: ${{ github.event_name != 'issues' || github.event.issue.user.login == github.repository_owner }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - name: Poll relay
         id: poll
@@ -965,33 +965,227 @@ jobs:
         if: steps.poll.outputs.has_job == 'true'
         env:
           RELAY_KEY: ${{ secrets.RELAY_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           mkdir -p public/img
+          python3 -m pip install --quiet pillow || true
           python3 - <<'PY'
-          import json, os, urllib.request
+          import json, os, re, subprocess, time, urllib.parse, urllib.request
 
-          res = json.load(open('resolved.json', encoding='utf-8'))
-          key = os.environ.get('RELAY_KEY') or ''
-          out = []
-          for i, url in enumerate(res['photos']):
-              dest = 'public/img/%d.jpg' % (i + 1)
-              if not url:
-                  url = 'https://picsum.photos/1080/1920?random=%d' % (i + 1)
-              ok = False
+          W, H = 1080, 1920
+          UA = {"User-Agent": "ad-studio/1.0"}
+          GEN_MAX = int(os.environ.get("AD_GEN_MAX", "8"))
+          GEN_DEADLINE = int(os.environ.get("AD_GEN_DEADLINE", "540"))
+          BRAND_COLORS = {"elegant": ("0B0907", "E8B75A"), "energetic": ("0A0A0F", "FFD400"),
+                          "realestate": ("F4F1EC", "1F6F5C"), "sale": ("17070A", "FF2D2D")}
+
+
+          def log(*a):
+              print(*a, flush=True)
+
+
+          def http(url, data=None, headers=None, timeout=120):
+              h = dict(UA)
+              if headers:
+                  h.update(headers)
+              with urllib.request.urlopen(urllib.request.Request(url, data=data, headers=h), timeout=timeout) as r:
+                  return r.read()
+
+
+          def is_image(data):
+              return data[:3] == b"\xff\xd8\xff" or data[:8] == b"\x89PNG\r\n\x1a\n" or data[:4] == b"RIFF"
+
+
+          def translate(text):
               try:
-                  req = urllib.request.Request(url, headers={'x-relay-key': key, 'User-Agent': 'ad-studio'})
-                  with urllib.request.urlopen(req, timeout=90) as r:
-                      data = r.read()
-                  if len(data) > 2000:
-                      open(dest, 'wb').write(data)
-                      ok = True
+                  q = urllib.parse.urlencode({"client": "gtx", "sl": "auto", "tl": "en", "dt": "t", "q": text})
+                  data = json.loads(http("https://translate.googleapis.com/translate_a/single?" + q, timeout=30))
+                  return "".join(seg[0] for seg in data[0] if seg and seg[0])
               except Exception as e:
-                  print('photo %d failed: %s' % (i + 1, str(e)[:120]))
-              out.append({'n': i + 1, 'ok': ok, 'bytes': os.path.getsize(dest) if ok else 0})
-          json.dump(out, open('photos.json', 'w'))
-          print('photos', out)
+                  log("translate fail", str(e)[:100])
+                  return ""
+
+
+          def build_plan(scenes, brand, tagline):
+              """Read the script once: work out the product and one image prompt per scene."""
+              key = os.environ.get("GEMINI_API_KEY") or ""
+              if key:
+                  prompt = (
+                      "You prepare the images for a vertical 9:16 Arabic social ad video.\n"
+                      "Brand: %s\nTagline: %s\nScene lines (Arabic, in order):\n%s\n\n"
+                      "Work out what the product is and what each scene should show. Reply with JSON only:\n"
+                      '{"product":"short English description of the product",'
+                      '"prompts":["one English image prompt per scene"]}\n'
+                      "Rules: each prompt describes a photorealistic vertical photo, cinematic warm light, shallow depth "
+                      "of field, high-end advertising look. The same product must look consistent across scenes. Any "
+                      "packaging shown must be plain and unlabeled. No text, no words, no letters, no logos, no watermark. "
+                      "Exactly one prompt per scene, in order."
+                      % (brand, tagline, "\n".join("- " + s for s in scenes))
+                  )
+                  body = json.dumps({"contents": [{"parts": [{"text": prompt}]}],
+                                     "generationConfig": {"temperature": 0.8, "responseMimeType": "application/json"}}).encode()
+                  for m in ["gemini-3.8-flash", "gemini-3.5-flash", "gemini-2.5-flash", "gemini-2.0-flash"]:
+                      url = "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s" % (m, key)
+                      try:
+                          data = json.loads(http(url, data=body, headers={"Content-Type": "application/json"}, timeout=90))
+                          plan = json.loads(data["candidates"][0]["content"]["parts"][0]["text"])
+                          if isinstance(plan.get("prompts"), list) and len(plan["prompts"]) == len(scenes):
+                              log("plan from gemini:", str(plan.get("product"))[:120])
+                              return plan["prompts"], plan.get("product") or brand
+                          log("gemini plan shape wrong, trying next")
+                      except Exception as e:
+                          log("gemini text fail", m, str(e)[:120])
+                          time.sleep(1)
+              product = translate(brand) or brand
+              prompts = []
+              for s in scenes:
+                  en = translate(s) or s
+                  prompts.append("%s. Close-up commercial photo for a %s advert: %s, plain unlabeled packaging, "
+                                 "shallow depth of field, warm cinematic light, dark elegant background, sharp focus, "
+                                 "vertical 9:16 framing, no text, no words, no letters"
+                                 % (en, product, product))
+              log("plan from translate fallback, product:", product)
+              return prompts, product
+
+
+          _last = [0.0]
+
+
+          def gen_image(prompt, dest, seed):
+              """Pollinations free tier: keyless, 1 image / 45s per IP."""
+              q = urllib.parse.urlencode({"width": 576, "height": 1024, "nologo": "true", "seed": seed, "model": "sana",
+                                          "negative_prompt": "text, words, letters, logo, watermark, signature, blurry, "
+                                                             "low quality, deformed, cartoon"})
+              url = "https://image.pollinations.ai/prompt/" + urllib.parse.quote(prompt) + "?" + q
+              for attempt in range(1, 4):
+                  gap = 47 - (time.time() - _last[0])
+                  if gap > 0:
+                      time.sleep(gap)
+                  _last[0] = time.time()
+                  try:
+                      data = http(url, timeout=200)
+                      if is_image(data) and len(data) > 15000:
+                          open(dest, "wb").write(data)
+                          return True
+                      body = data.decode("utf-8", "ignore")
+                      m = re.search(r"[Rr]etry after (\d+)", body)
+                      log("gen attempt %d not an image: %s" % (attempt, body[:140]))
+                      time.sleep(min(120, (int(m.group(1)) if m else 45) + 45))
+                  except Exception as e:
+                      log("gen attempt %d error: %s" % (attempt, str(e)[:140]))
+                      time.sleep(20)
+              return False
+
+
+          def placeholder(brand, style, dest):
+              """Clean brand card, so a scene never renders broken."""
+              c0, c1 = BRAND_COLORS.get(style, BRAND_COLORS["elegant"])
+              try:
+                  from PIL import Image, ImageDraw, ImageFont
+                  img = Image.new("RGB", (W, H), "#" + c0)
+                  d = ImageDraw.Draw(img)
+                  a = [int(c0[i:i + 2], 16) for i in (0, 2, 4)]
+                  b = [int(c1[i:i + 2], 16) for i in (0, 2, 4)]
+                  for y in range(H):
+                      t = y / float(H)
+                      d.line([(0, y), (W, y)], fill=tuple(int(a[k] * (1 - t) + b[k] * t * 0.5) for k in range(3)))
+                  for p in ("/usr/share/fonts/truetype/noto/NotoSansArabic-Bold.ttf",
+                            "/usr/share/fonts/truetype/noto/NotoKufiArabic-Black.ttf"):
+                      if os.path.exists(p):
+                          try:
+                              d.text((W // 2, H // 2), brand, font=ImageFont.truetype(p, 96), fill="#F8F1E5", anchor="mm")
+                              break
+                          except Exception:
+                              pass
+                  img.save(dest, "JPEG", quality=90)
+                  return True
+              except Exception as e:
+                  log("placeholder PIL failed:", str(e)[:100])
+              r = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi",
+                                  "-i", "gradients=s=%dx%d:c0=0x%s:c1=0x%s" % (W, H, c0, c1), "-frames:v", "1", dest],
+                                 capture_output=True)
+              return r.returncode == 0
+
+
+          def normalize(src, dest, crop_bottom=0.0):
+              vf = []
+              if crop_bottom:
+                  vf.append("crop=iw:ih*%.3f:0:0" % (1.0 - crop_bottom))
+              vf.append("scale=%d:%d:force_original_aspect_ratio=increase" % (W, H))
+              vf.append("crop=%d:%d" % (W, H))
+              vf.append("setsar=1")
+              r = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", src, "-vf", ",".join(vf), "-q:v", "3", dest],
+                                 capture_output=True)
+              return r.returncode == 0 and os.path.exists(dest) and os.path.getsize(dest) > 10000
+
+
+          def download(url, dest):
+              key = os.environ.get("RELAY_KEY") or ""
+              try:
+                  data = http(url, headers={"x-relay-key": key}, timeout=120)
+                  if len(data) > 2000:
+                      open(dest, "wb").write(data)
+                      return True
+              except Exception as e:
+                  log("photo download failed: %s" % str(e)[:120])
+              return False
+
+
+          res = json.load(open("resolved.json", encoding="utf-8"))
+          scenes = res.get("scenes") or []
+          photos = res.get("photos") or []
+          brand = res.get("brand") or ""
+          tagline = res.get("tagline") or ""
+          style = (res.get("style") or "elegant").lower()
+          os.makedirs("public/img", exist_ok=True)
+
+          auto = [i for i in range(len(scenes)) if not (i < len(photos) and photos[i])]
+          log("scenes=%d uploaded=%d to-source=%d" % (len(scenes), len(scenes) - len(auto), len(auto)))
+          plan = None
+          started = time.time()
+          report = []
+
+          for i, text in enumerate(scenes):
+              dest = "public/img/%d.jpg" % (i + 1)
+              raw = "raw_%d.jpg" % (i + 1)
+              info = {"n": i + 1, "text": text}
+              if i not in auto:
+                  ok = download(photos[i], raw)
+                  if ok and normalize(raw, dest):
+                      info.update({"source": "uploaded", "ok": True})
+                  else:
+                      info.update({"source": "uploaded-broken", "ok": False})
+                  report.append(info)
+                  continue
+              if plan is None:
+                  plan = build_plan(scenes, brand, tagline)
+              prompt = plan[0][i]
+              info["prompt"] = prompt
+              got = False
+              if i < GEN_MAX and (time.time() - started) < GEN_DEADLINE:
+                  got = gen_image(prompt, raw, 1000 + i * 7) and normalize(raw, dest, crop_bottom=0.06)
+              if got:
+                  info.update({"source": "generated", "ok": True})
+              elif placeholder(brand, style, raw) and normalize(raw, dest):
+                  info.update({"source": "placeholder", "ok": True})
+              else:
+                  info.update({"source": "none", "ok": False})
+              report.append(info)
+              log("scene %d -> %s" % (i + 1, info["source"]))
+
+          json.dump({"product": plan[1] if plan else None, "auto_images": bool(auto), "images": report},
+                    open("images.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+          for r in report:
+              log("  %d %-12s %s" % (r["n"], r.get("source"), (r.get("prompt") or r.get("text") or "")[:100]))
+          summary = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary:
+              with open(summary, "a", encoding="utf-8") as f:
+                  f.write("\n### Images\n\n| scene | source |\n|---|---|\n")
+                  for r in report:
+                      f.write("| %d | %s |\n" % (r["n"], r.get("source")))
           PY
           ls -la public/img
+          cat images.json || true
 
       - name: Voice
         if: steps.poll.outputs.has_job == 'true'
