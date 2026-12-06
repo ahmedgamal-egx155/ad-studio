@@ -288,21 +288,20 @@ function splitScript(raw, n) {
   }
   const total = units.reduce((a, u) => a + u.length, 0) || 1;
   const out = [];
-  let cur = [], len = 0;
-  for (let i = 0; i < units.length; i++) {
-    cur.push(units[i]);
-    len += units[i].length;
-    const left = units.length - 1 - i;
-    const buckets = n - out.length;
-    const due = len >= (total / n) * (out.length + 1) - (total / n) * 0.25;
-    if (buckets > 1 && (due || left < buckets - 1)) {
-      out.push(cur.join(' ').trim());
-      cur = []; len = 0;
+  let idx = 0, acc = 0;
+  for (let b = 0; b < n; b++) {
+    const target = total * (b + 1) / n;
+    const chunk = [];
+    while (idx < units.length) {
+      if (chunk.length && acc + units[idx].length > target) break;
+      chunk.push(units[idx]);
+      acc += units[idx].length;
+      idx++;
     }
+    out.push(chunk.join(' ').trim());
   }
-  if (cur.length) out.push(cur.join(' ').trim());
-  while (out.length < n) out.push('');
-  return out.slice(0, n);
+  if (idx < units.length) out[n - 1] = (out[n - 1] + ' ' + units.slice(idx).join(' ')).trim();
+  return out;
 }
 
 function secondsFor(text) {
