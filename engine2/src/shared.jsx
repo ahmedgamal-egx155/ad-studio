@@ -46,17 +46,18 @@ export const Vignette = ({strength = 0.85}) => (
 );
 
 // word-by-word kinetic reveal
-export const Words = ({text, startF, size = 78, color = '#fff', family = 'KufiBlack', stagger = 2.6, weight = 900, align = 'center', lineHeight = 1.32, shadow = true}) => {
+export const Words = ({text, lines, startF, size = 78, color = '#fff', family = 'KufiBlack', stagger = 2.6, weight = 900, align = 'center', lineHeight = 1.32, shadow = true}) => {
   const frame = useCurrentFrame();
-  const words = text.split(' ');
+  const rows = Array.isArray(lines) && lines.length ? lines : [String(text || '')];
+  let wordIndex = 0;
   return (
     <div
       style={{
         direction: 'rtl',
         display: 'flex',
-        flexWrap: 'wrap',
-        justifyContent: align === 'center' ? 'center' : 'flex-start',
-        gap: '0.06em 0.26em',
+        flexDirection: 'column',
+        alignItems: align === 'center' ? 'center' : 'flex-start',
+        gap: '0.06em',
         fontFamily: family,
         fontWeight: weight,
         fontSize: size,
@@ -65,7 +66,10 @@ export const Words = ({text, startF, size = 78, color = '#fff', family = 'KufiBl
         textShadow: shadow ? '0 6px 26px rgba(0,0,0,0.55)' : 'none',
       }}
     >
-      {words.map((w, i) => {
+      {rows.map((row, ri) => (
+        <div key={ri} style={{display: 'flex', gap: '0.26em', whiteSpace: 'nowrap', justifyContent: align === 'center' ? 'center' : 'flex-start'}}>
+      {row.split(' ').filter(Boolean).map((w) => {
+        const i = wordIndex++;
         const f = frame - startF - i * stagger;
         const p = interpolate(f, [0, 11], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
         return (
@@ -82,6 +86,8 @@ export const Words = ({text, startF, size = 78, color = '#fff', family = 'KufiBl
           </span>
         );
       })}
+        </div>
+      ))}
     </div>
   );
 };

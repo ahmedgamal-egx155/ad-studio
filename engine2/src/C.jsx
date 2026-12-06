@@ -6,10 +6,15 @@ import {splitRows} from './lib/text';
 import {Fonts, useFonts, PopWord, Grain} from './shared';
 
 // Template 3 - hard cuts, bold colour cards, photo insets, CTA end card.
-const Wipe = ({children, dur = 6}) => {
+// Cards never overlap. The incoming card is revealed from the right by clipping its left
+// inset, and the outgoing card is clipped away from the right at the same rate, so at every
+// frame the two visible regions tile the frame exactly. That is what stops an outgoing
+// footer and an incoming footer being drawn on top of each other mid-wipe.
+const CardFrame = ({children, inFrames = 6, outAt = null, outFrames = 6}) => {
   const frame = useCurrentFrame();
-  const p = interpolate(frame, [0, dur], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
-  return <AbsoluteFill style={{clipPath: `inset(0 0 0 ${(1 - p) * 100}%)`}}>{children}</AbsoluteFill>;
+  const inLeft = interpolate(frame, [0, inFrames], [100, 0], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
+  const outRight = outAt == null ? 0 : interpolate(frame, [outAt, outAt + outFrames], [0, 100], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
+  return <AbsoluteFill style={{clipPath: `inset(0 ${outRight}% 0 ${inLeft}%)`}}>{children}</AbsoluteFill>;
 };
 
 const TypeCard = ({big, small, pal, scene, th}) => {
@@ -89,30 +94,38 @@ export const OfferCards = (props) => {
     const big = rows[0] || scene.caption;
     const small = rows.slice(1).join(' ');
     const half = Math.ceil(scene.durF / 2);
-    cards.push({from: Math.max(0, scene.startF - 5), dur: half + 6, kind: 'type', big, small, pal: palettes[idx % palettes.length], scene});
-    cards.push({from: scene.startF + half, dur: scene.durF - half + 8, kind: 'photo', big, small, scene});
+    cards.push({from: Math.max(0, scene.startF - 5), kind: 'type', big, small, pal: palettes[idx % palettes.length], scene});
+    cards.push({from: scene.startF + half, kind: 'photo', big, small, scene});
   });
   const endFrom = Math.max(0, tl.totalFrames - Math.min(78, Math.round(tl.endCardFrames)));
+  cards.forEach((c, i) => {
+    c.nextFrom = i + 1 < cards.length ? cards[i + 1].from : endFrom;
+    c.dur = Math.max(1, c.nextFrom - c.from + 6);
+  });
 
   return (
     <AbsoluteFill style={{backgroundColor: th.ink}}>
       <Fonts />
-      <Sequence from={0} durationInFrames={Math.max(1, tl.items.length ? tl.items[0].startF + 6 : 6)}>
-        <AbsoluteFill style={{backgroundColor: th.accent}}>
-          <div style={{position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, display: 'flex', alignItems: 'center', justifyContent: 'center'}}>
-            <PopWord text={th.brand} startF={0} size={th.brand.length > 10 ? 96 : 150} color={th.ink} />
-          </div>
-        </AbsoluteFill>
+      <Sequence from={0} durationInFrames={Math.max(1, (cards.length ? cards[0].from : 6) + 6)}>
+        <CardFrame inFrames={1} outAt={cards.length ? cards[0].from : 0}>
+          <AbsoluteFill style={{backgroundColor: th.accent}}>
+            <div style={{position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, display: 'flex', alignItems: 'center', justifyContent: 'center'}}>
+              <PopWord text={th.brand} startF={0} size={th.brand.length > 10 ? 96 : 150} color={th.ink} />
+            </div>
+          </AbsoluteFill>
+        </CardFrame>
       </Sequence>
       {cards.map((card, i) => (
         <Sequence key={i} from={card.from} durationInFrames={card.dur} name={`${card.kind}${i}`}>
-          <Wipe>{card.kind === 'type' ? <TypeCard {...card} th={th} /> : <PhotoCard {...card} th={th} />}</Wipe>
+          <CardFrame outAt={card.nextFrom - card.from}>
+            {card.kind === 'type' ? <TypeCard {...card} th={th} /> : <PhotoCard {...card} th={th} />}
+          </CardFrame>
         </Sequence>
       ))}
-      <Sequence from={endFrom} durationInFrames={tl.totalFrames - endFrom}>
-        <Wipe dur={5}>
+      <Sequence from={endFrom} durationInFrames={Math.max(1, tl.totalFrames - endFrom)}>
+        <CardFrame inFrames={5}>
           <CTACard th={th} />
-        </Wipe>
+        </CardFrame>
       </Sequence>
       {tl.items.map((s, i) => (
         <Sequence key={'a' + i} from={s.startF} durationInFrames={s.durF + 30}>

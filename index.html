@@ -65,6 +65,13 @@
 .idea b{display:block;font-size:17px;margin-bottom:4px}
 .idea span{display:block;font-size:14px;color:#cfc6b4;line-height:1.6}
 .idea em{display:inline-block;margin-top:6px;font-style:normal;font-size:12px;color:#e8c07d;border:1px solid #4a3d22;border-radius:999px;padding:2px 10px}
+.idea{display:flex;gap:12px;align-items:stretch}
+.idea .th{flex:0 0 74px;width:74px;height:132px;border-radius:10px;object-fit:cover;background:#0e0e12}
+.idea .tx{flex:1;min-width:0}
+.idea.off{opacity:.55;cursor:not-allowed}
+.idea .why{display:block;margin-top:6px;font-size:13px;color:#ffb4a8;line-height:1.6}
+.idea .req{display:block;margin-top:6px;font-size:12.5px;color:#9d9486;line-height:1.6}
+.idea .warn{display:block;margin-top:6px;font-size:12.5px;color:#e8c07d;line-height:1.6}
 </style>
 </head>
 <body>
@@ -399,10 +406,24 @@ function showErr(msg) {
 }
 
 const FALLBACK_IDEAS = [
-  { id: 'full-bleed', title: 'صورة كاملة', motion: 'تقريب بطيء + كلام كلمة كلمة', pitch: 'الصورة ماليه الشاشة وبتقرّب ببطء، والكلام بيظهر كلمة كلمة فوقها.' },
-  { id: 'big-type', title: 'الكلام هو البطل', motion: 'حروف ضخمة + خلفية مموّهة بتتحرك', pitch: 'الجملة بحروف ضخمة على صورة مموّهة بتطفو، وشريط تقدّم رفيع.' },
-  { id: 'offer-cards', title: 'كروت العرض', motion: 'قطع سريع + مسح ملوّن', pitch: 'كروت ملوّنة بتتبدّل بقطع سريع ومسح، والصورة جوه إطار بلون البراند.' },
-  { id: 'classic', title: 'الكلاسيك', motion: 'ظهور ناعم + زوم خفيف', pitch: 'التصميم الحالي: صورة بزوم خفيف وجملة بتظهر بنعومة وخاتمة بالتليفون.' },
+  { id: 'before-after', title: 'قبل وبعد', pitch: 'بتورّي الفرق بين الحال قبل وبعد الشغل، صورة باهتة جنب صورة منوّرة.',
+    note: 'محتاج صورتين لنفس الحاجة: واحدة قبل وواحدة بعد.',
+    needs: { minPhotos: 2, usesPhotos: true, minScenes: 2, maxScenes: 6, cap: 60, hard: 90 } },
+  { id: 'question-answer', title: 'سؤال وجواب', pitch: 'سؤال بيشغل الزبون وبعده الإجابة، كلام بس من غير صور.',
+    note: 'من غير صور. اكتب سطر سؤال وبعده سطر جوابه (عدد السطور زوجي، والسؤال لحد ٣٠ حرف).',
+    needs: { minPhotos: 0, usesPhotos: false, minScenes: 2, maxScenes: 8, even: true, cap: 60, hard: 90, qMax: 30 } },
+  { id: 'steps', title: 'خطوات', pitch: 'الشغل مقسوم خطوات مرقّمة ١ و٢ و٣، والزبون يشوف الطريق كله.',
+    note: 'لحد ٤ خطوات، صورة لكل خطوة.',
+    needs: { minPhotos: 0, usesPhotos: true, minScenes: 2, maxScenes: 4, cap: 50, hard: 80 } },
+  { id: 'comparison', title: 'مقارنة', pitch: 'مع وبدون: كل مشهد يبدأ باهت وبعدين ينوّر، فالفرق يبان لوحده.',
+    note: 'صورة لكل مشهد.',
+    needs: { minPhotos: 0, usesPhotos: true, minScenes: 2, maxScenes: 6, cap: 50, hard: 80 } },
+  { id: 'customer-voice', title: 'محادثة عميل', pitch: 'كلام زبون بيتكتب في محادثة، وبعده ردّك بالرقم أو الجملة التعريفية.',
+    note: 'الرد سطر واحد لكل الإعلان (الرقم في آخر مشهد، والجملة التعريفية في الباقي).',
+    needs: { minPhotos: 0, usesPhotos: true, minScenes: 2, maxScenes: 6, cap: 70, hard: 110 } },
+  { id: 'countdown', title: 'عدّاد', pitch: 'عدّاد ٣ و٢ و١ بيحسّس الزبون إن العرض هيخلص.',
+    note: 'خانة السعر بتفضل فاضية، ومش بنكتب أي سعر.',
+    needs: { minPhotos: 0, usesPhotos: true, minScenes: 2, maxScenes: 6, cap: 50, hard: 80 } },
 ];
 const ideasEl = document.getElementById('ideas');
 const ideaListEl = document.getElementById('ideaList');
@@ -415,17 +436,58 @@ function backToForm() {
 }
 document.getElementById('ideasBack').addEventListener('click', backToForm);
 
+function chunksFor(idea) {
+  const n = idea.needs || {};
+  const raw = scriptEl.value;
+  if (n.usesPhotos === false) return unitsOf(raw);               // type only: each line is one scene
+  if (photos.length) return splitScript(raw, Math.min(photos.length, n.maxScenes || 20));
+  const units = unitsOf(raw);
+  const cnt = Math.max(1, Math.min(units.length, n.maxScenes || MAX_AUTO, MAX_AUTO));
+  return units.length <= cnt ? units : splitScript(raw, cnt).filter(Boolean);
+}
+
+function checkIdeaPage(idea) {
+  const n = idea.needs || {};
+  const ch = chunksFor(idea);
+  const out = { block: '', warn: '', chunks: ch };
+  if (photos.length < (n.minPhotos || 0)) { out.block = 'محتاجة ' + n.minPhotos + ' صور على الأقل، وانت ضفت ' + photos.length + '.'; return out; }
+  if (n.usesPhotos !== false && photos.length > (n.maxScenes || 99)) { out.block = 'أقصاها ' + n.maxScenes + ' مشاهد، وانت ضفت ' + photos.length + ' صور. شيل ' + (photos.length - n.maxScenes) + '.'; return out; }
+  if (ch.length < (n.minScenes || 1)) { out.block = 'محتاجة ' + n.minScenes + ' مشاهد على الأقل. زوّد النص.'; return out; }
+  if (ch.length > (n.maxScenes || 99)) { out.block = 'أقصاها ' + n.maxScenes + ' مشاهد.'; return out; }
+  if (n.even && ch.length % 2 !== 0) { out.block = 'اكتب كل سؤال في سطر وجوابه في السطر اللي بعده (عدد السطور زوجي). عندك ' + ch.length + '.'; return out; }
+  for (let i = 0; i < ch.length; i++) {
+    const len = ch[i].trim().length;
+    const lim = n.qMax && i % 2 === 0 ? n.qMax : n.hard;
+    if (len > lim) { out.block = 'السطر ' + (i + 1) + ' طويل (' + len + ' حرف، الحد ' + lim + '). قصّره.'; return out; }
+  }
+  const tight = ch.filter((c, i) => c.trim().length > (n.qMax && i % 2 === 0 ? n.qMax : n.cap)).length;
+  if (tight) out.warn = tight + ' سطر طويل شوية، الخط هيتصغّر عشان يلزق في مكانه.';
+  return out;
+}
+
 function showIdeas(list) {
   ideaListEl.innerHTML = '';
   list.forEach((idea) => {
+    const st = checkIdeaPage(idea);
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = 'idea';
+    b.className = 'idea' + (st.block ? ' off' : '');
+    const img = document.createElement('img');
+    img.className = 'th'; img.alt = ''; img.loading = 'lazy';
+    img.src = 'thumbs/' + idea.id + '.jpg';
+    img.onerror = () => { img.style.display = 'none'; };
+    const tx = document.createElement('div'); tx.className = 'tx';
     const t = document.createElement('b'); t.textContent = idea.title;
     const p = document.createElement('span'); p.textContent = idea.pitch;
-    const m = document.createElement('em'); m.textContent = 'الحركة: ' + idea.motion;
-    b.appendChild(t); b.appendChild(p); b.appendChild(m);
-    b.addEventListener('click', () => startRender(idea.id));
+    const r = document.createElement('span'); r.className = 'req';
+    const n = idea.needs || {};
+    r.textContent = idea.note + (n.usesPhotos === false && photos.length ? ' الصور اللي ضفتها هتتتجاهل في الفكرة دي.' : '') + ' (لحد ' + n.hard + ' حرف في السطر)';
+    tx.appendChild(t); tx.appendChild(p); tx.appendChild(r);
+    if (st.block) { const w = document.createElement('span'); w.className = 'why'; w.textContent = 'مش متاحة دلوقتي: ' + st.block; tx.appendChild(w); }
+    else if (st.warn) { const w = document.createElement('span'); w.className = 'warn'; w.textContent = st.warn; tx.appendChild(w); }
+    b.appendChild(img); b.appendChild(tx);
+    if (st.block) b.setAttribute('aria-disabled', 'true');
+    b.addEventListener('click', () => { if (!st.block) startRender(idea.id, st.chunks, idea.needs && idea.needs.usesPhotos === false); });
     ideaListEl.appendChild(b);
   });
   f.classList.add('hidden');
@@ -436,13 +498,11 @@ function showIdeas(list) {
 f.addEventListener('submit', async (ev) => {
   ev.preventDefault();
   err.classList.add('hidden');
-  const auto = !photos.length;
-  const chunks = auto ? autoScenes(scriptEl.value) : splitScript(scriptEl.value, photos.length);
-  if (!chunks.some(c => c)) { showErr(auto ? 'اكتب نص الفيديو الأول (أو ضيف صور).' : 'اكتب نص الفيديو الأول.'); return; }
+  if (!scriptEl.value.trim()) { showErr('اكتب نص الفيديو الأول.'); return; }
   const pass = ownerPass();
   if (!pass) { showErr('محتاج كود الدخول الأول.'); return; }
   const fd = new FormData(f);
-  pending = { auto, chunks, fd, pass };
+  pending = { fd, pass };
   go.disabled = true;
   go.textContent = 'بفكر في أفكار…';
   let list = FALLBACK_IDEAS;
@@ -460,15 +520,16 @@ f.addEventListener('submit', async (ev) => {
   showIdeas(list);
 });
 
-async function startRender(ideaId) {
-  const { auto, chunks, fd, pass } = pending;
+async function startRender(ideaId, chunks, noPhotos) {
+  const { fd, pass } = pending;
+  const auto = noPhotos || !photos.length;
   const payload = {
     brand: fd.get('brand'), phone: fd.get('phone'), cta: fd.get('cta'),
     tagline: fd.get('tagline'),
     style, voice: fd.get('voice'), music: fd.get('music'),
     idea: ideaId,
     scenes: chunks,
-    photos: photos.map(p => ({ mime: p.mime, b64: p.b64 })),
+    photos: noPhotos ? [] : photos.map(p => ({ mime: p.mime, b64: p.b64 })),
   };
   note.textContent = auto
     ? 'مفيش صور، فهنعمل صورة لكل مشهد من النص. الفيديو ممكن ياخد لحد ٨ دقايق. سيب الصفحة مفتوحة وهيظهر هنا لما يخلص.'
@@ -514,7 +575,7 @@ async function startRender(ideaId) {
       let ready = false, imgs = null;
       try {
         const jr = await fetch(WORKER_URL + '/job/' + id, { headers: { 'x-owner-key': pass }, cache: 'no-store' });
-        if (jr.ok) { const jj = await jr.json(); ready = !!jj.video; imgs = jj.images; }
+        if (jr.ok) { const jj = await jr.json(); ready = !!jj.video; imgs = jj.images; if (jj.status === 'failed') { clearInterval(timer); progress.classList.add('hidden'); note.classList.remove('hidden'); go.disabled = false; showErr('الفيديو معرفش يتعمل (مشكلة عندنا). جرّب تبعته تاني، أو غيّر الفكرة.'); return; } }
       } catch (e) {}
       if (ready) {
         const vr = await fetch(WORKER_URL + '/video/' + id, { headers: { 'x-owner-key': pass }, cache: 'no-store' });

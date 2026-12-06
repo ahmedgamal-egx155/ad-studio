@@ -192,8 +192,13 @@ jobs:
           photos = (photos + [''] * n)[:n]
 
           idea = str((job or {}).get('idea') or 'classic').lower()
-          if idea not in ('classic', 'full-bleed', 'big-type', 'offer-cards'):
+          if idea not in ('classic', 'full-bleed', 'big-type', 'offer-cards', 'before-after', 'question-answer', 'steps', 'comparison', 'customer-voice', 'countdown'):
               idea = 'classic'
+          if idea == 'question-answer':
+              photos = []
+              scenes = [x for x in scenes if x]
+              if not scenes:
+                  scenes = [brand]
           out = {'brand': brand, 'phone': phone, 'tagline': tagline, 'cta': cta,
                  'style': style, 'voice': voice, 'music': music, 'idea': idea,
                  'scenes': scenes, 'photos': photos}
@@ -1138,6 +1143,10 @@ jobs:
 
           res = json.load(open("resolved.json", encoding="utf-8"))
           scenes = res.get("scenes") or []
+          if res.get("idea") == "question-answer":
+              print("question-answer draws no photos: skipping the image step")
+              json.dump({"product": None, "auto_images": False, "images": []}, open("images.json", "w"))
+              raise SystemExit(0)
           photos = res.get("photos") or []
           brand = res.get("brand") or ""
           tagline = res.get("tagline") or ""
@@ -1195,6 +1204,52 @@ jobs:
           PY
           ls -la public/img
           cat images.json || true
+
+      - name: Legibility
+        if: steps.poll.outputs.has_job == 'true'
+        run: |
+          python3 -m pip install --quiet pillow || true
+          python3 - <<'PY'
+          import json, os
+          from PIL import Image, ImageFilter
+
+          res = json.load(open('resolved.json', encoding='utf-8'))
+          idea = res.get('idea', 'classic')
+          # concepts that put text straight on the photo get a darkening band measured per photo
+          # (offer-cards, steps, customer-voice and question-answer set their text on their own cards)
+          if idea not in ('classic', 'full-bleed', 'big-type', 'before-after', 'comparison', 'countdown'):
+              print('legibility: not needed for', idea)
+              raise SystemExit(0)
+          TARGET = 0.30   # mean luminance (0..1) we want behind the text
+          log = []
+          for i in range(len(res['scenes'])):
+              path = 'public/img/%d.jpg' % (i + 1)
+              if not os.path.exists(path):
+                  continue
+              im = Image.open(path).convert('RGB')
+              W, H = im.size
+              g = im.convert('L')
+              # text zone: the lower half, where captions sit in every layout
+              zone = g.crop((0, int(H * 0.50), W, H)).resize((64, 64))
+              px = list(zone.getdata())
+              lum = sum(px) / (len(px) * 255.0)
+              if lum <= TARGET:
+                  log.append((i + 1, round(lum, 2), 1.0))
+                  continue
+              f = max(0.30, TARGET / lum)           # how much to darken at the strongest point
+              mask = Image.new('L', (1, H))
+              for y in range(H):
+                  t = y / float(H)
+                  # 0 above 35% of the height, ramps to full by 70%, stays to the bottom
+                  a = 0.0 if t < 0.35 else (1.0 if t > 0.70 else (t - 0.35) / 0.35)
+                  mask.putpixel((0, y), int(255 * a))
+              mask = mask.resize((W, H)).filter(ImageFilter.GaussianBlur(20))
+              dark = im.point(lambda v: int(v * f))
+              out = Image.composite(dark, im, mask)
+              out.save(path, quality=92)
+              log.append((i + 1, round(lum, 2), round(f, 2)))
+          print('legibility (scene, luminance, darken factor):', log)
+          PY
 
       - name: Voice
         if: steps.poll.outputs.has_job == 'true'
@@ -1351,6 +1406,7 @@ jobs:
 
           res = json.load(open('resolved.json', encoding='utf-8'))
           d = json.load(open('durations.json'))
+          comp = res['idea']
           pub = 'engine2/public'
           for sub in ('img', 'voice', 'music'):
               os.makedirs(os.path.join(pub, sub), exist_ok=True)
@@ -1361,13 +1417,16 @@ jobs:
               'sale': ('#FF2D2D', '#17070A'),
           }
           accent, ink = colours.get(res['style'], colours['elegant'])
+          uses_photos = comp != 'question-answer'
           scenes = []
           for i, text in enumerate(res['scenes']):
               n = i + 1
-              shutil.copy('public/img/%d.jpg' % n, '%s/img/%d.jpg' % (pub, n))
               shutil.copy('v%d.mp3' % n, '%s/voice/v%d.mp3' % (pub, n))
-              scenes.append({'photo': 'img/%d.jpg' % n, 'audio': 'voice/v%d.mp3' % n,
-                             'audioSeconds': d['durations'][i], 'caption': text or res['brand']})
+              sc = {'audio': 'voice/v%d.mp3' % n, 'audioSeconds': d['durations'][i], 'caption': text or res['brand']}
+              if uses_photos:
+                  shutil.copy('public/img/%d.jpg' % n, '%s/img/%d.jpg' % (pub, n))
+                  sc['photo'] = 'img/%d.jpg' % n
+              scenes.append(sc)
           props = {'fps': 24, 'brand': res['brand'], 'tagline': res['tagline'], 'phone': res['phone'],
                    'services': '', 'location': '', 'accent': accent, 'ink': ink, 'music': '', 'scenes': scenes}
           if res.get('music', 'on') != 'off':
@@ -1376,10 +1435,13 @@ jobs:
                   '-af', 'afade=t=in:st=0:d=1.2,volume=0.55', pub + '/music/bed.wav'], capture_output=True)
               if r.returncode == 0:
                   props['music'] = 'music/bed.wav'
-                  props['musicVolume'] = 0.18
+                  props['musicVolume'] = 0.15
           json.dump(props, open('engine2/props.json', 'w', encoding='utf-8'), ensure_ascii=False)
-          comp = res['idea']
           print('pack render', comp, 'scenes', len(scenes), 'durations', d['durations'])
+          # second line of defence: the page and the relay already checked this job
+          v = subprocess.run(['node', 'scripts/validate.mjs', '--concept', comp, '--job', 'props.json', '--root', '.'], cwd='engine2')
+          if comp != 'full-bleed' and comp != 'big-type' and comp != 'offer-cards' and v.returncode != 0:
+              raise SystemExit('BLOCKED by validate.mjs')
           chrome = '/usr/bin/google-chrome'
           cmd = ['npx', 'remotion', 'render', 'src/index.js', comp, '../out.mp4', '--props=props.json',
                  '--codec=h264', '--crf=25', '--concurrency=2']
@@ -1499,3 +1561,11 @@ jobs:
             exit 0
           fi
           gh workflow run render.yml --ref main -f streak="$S" || echo "dispatch failed, the cron will pick the next job"
+      - name: Report failure
+        if: failure() && steps.poll.outputs.has_job == 'true'
+        env:
+          WORKER_URL: ${{ vars.WORKER_URL }}
+          RELAY_KEY: ${{ secrets.RELAY_KEY }}
+        run: |
+          if [ -z "$WORKER_URL" ] || [ -z "$JOB_ID" ]; then exit 0; fi
+          curl -s -X POST -H "x-relay-key: $RELAY_KEY" -H "x-error: render_failed" "$WORKER_URL/ack/$JOB_ID" || true
