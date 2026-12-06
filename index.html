@@ -526,11 +526,15 @@ function fitsText(id) {
 
 function checkIdeaPage(idea) {
   const n = idea.needs || {};
-  const ch = chunksFor(idea);
+  let ch = chunksFor(idea);
   const out = { block: '', warn: '', chunks: ch, use: useLine(idea) };
+  if (n.even && ch.length % 2 !== 0 && ch.length >= 3) {
+    out.use = 'هستخدم ' + arNum(ch.length - 1) + ' سطر من ' + arNum(ch.length) + '.';
+    ch = ch.slice(0, -1); out.chunks = ch;
+  }
   if (ch.length < (n.minScenes || 1)) { out.block = 'محتاجة ' + arNum(n.minScenes) + ' مشاهد على الأقل. زوّد النص.'; return out; }
   if (ch.length > (n.maxScenes || 99)) { out.block = 'أقصاها ' + arNum(n.maxScenes) + ' مشاهد.'; return out; }
-  if (n.even && ch.length % 2 !== 0) { out.block = 'اكتب كل سؤال في سطر وجوابه في السطر اللي بعده (عدد السطور زوجي). عندك ' + ch.length + '.'; return out; }
+  if (n.even && ch.length % 2 !== 0) { out.block = 'اكتب سؤال وجوابه على الأقل، كل واحد في سطر.'; return out; }
   for (let i = 0; i < ch.length; i++) {
     const len = ch[i].trim().length;
     const lim = n.qMax && i % 2 === 0 ? n.qMax : n.hard;

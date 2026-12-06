@@ -35,9 +35,9 @@ const Beat = ({scene, th, idx, beatIndex, totalBeats, BEAT}) => {
 
       <div style={{position: 'absolute', top: 130, right: 60, fontFamily: 'KufiBlack', fontSize: 150, color: alt ? th.accent : '#fff', transform: `scale(${num})`, lineHeight: 1}}>{tick}</div>
 
-      <div style={{position: 'absolute', top: 300, left: 60, padding: '10px 24px', borderRadius: 12, background: th.accent}}>
+      {th.offerLabel ? (<div style={{position: 'absolute', top: 300, left: 60, padding: '10px 24px', borderRadius: 12, background: th.accent}}>
         <div style={{fontFamily: 'SansBold', fontSize: 24, letterSpacing: 4, color: th.ink}}>{th.offerLabel}</div>
-      </div>
+      </div>) : null}
 
       <div style={{position: 'absolute', bottom: 470, left: 70, right: 70, direction: 'rtl'}}>
         <div style={{fontFamily: 'KufiBlack', fontSize: cap.size, color: '#fff', lineHeight: 1.22, textShadow: '0 8px 30px rgba(0,0,0,0.8)'}}><TypeSkin th={th} startF={4} index={idx}>{cap.lines.map((ln, i) => <div key={i} style={{whiteSpace: 'nowrap'}}>{ln}</div>)}</TypeSkin></div>

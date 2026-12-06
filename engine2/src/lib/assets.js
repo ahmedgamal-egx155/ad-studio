@@ -53,7 +53,7 @@ export const theme = (props) => {
     withLabel: p.withLabel || 'مع',
     customerName: p.customerName || 'عميل',
     customerInitial: p.customerInitial || 'ع',
-    offerLabel: p.offerLabel || 'OFFER ENDS',
+    offerLabel: p.offerLabel || '',
     priceLabel: p.priceLabel || 'السعر',
     stepWord: p.stepWord || 'خطوة',
     ofWord: p.ofWord || 'من',
