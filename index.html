@@ -65,13 +65,14 @@
 .idea b{display:block;font-size:17px;margin-bottom:4px}
 .idea span{display:block;font-size:14px;color:#cfc6b4;line-height:1.6}
 .idea em{display:inline-block;margin-top:6px;font-style:normal;font-size:12px;color:#e8c07d;border:1px solid #4a3d22;border-radius:999px;padding:2px 10px}
-.idea{display:flex;gap:12px;align-items:stretch}
-.idea .th{flex:0 0 74px;width:74px;height:132px;border-radius:10px;object-fit:cover;background:#0e0e12}
-.idea .tx{flex:1;min-width:0}
+.idea{padding:0;overflow:hidden}
+.idea .th{display:block;width:100%;height:152px;object-fit:cover;object-position:50% 42%;background:#0e0e12;border-bottom:1px solid #2a2a33}
+.idea .tx{display:block;padding:11px 14px 14px}
+.idea .pitch{font-size:14.5px;color:#cfc6b4;line-height:1.5;min-height:44px}
+.idea .req{display:block;margin-top:7px;font-size:12px;color:#8b8375;line-height:1.5}
 .idea.off{opacity:.55;cursor:not-allowed}
-.idea .why{display:block;margin-top:6px;font-size:13px;color:#ffb4a8;line-height:1.6}
-.idea .req{display:block;margin-top:6px;font-size:12.5px;color:#9d9486;line-height:1.6}
-.idea .warn{display:block;margin-top:6px;font-size:12.5px;color:#e8c07d;line-height:1.6}
+.idea .why{display:block;margin-top:6px;font-size:12.5px;color:#ffb4a8;line-height:1.5}
+.idea .warn{display:block;margin-top:6px;font-size:12px;color:#e8c07d;line-height:1.5}
 </style>
 </head>
 <body>
@@ -406,22 +407,22 @@ function showErr(msg) {
 }
 
 const FALLBACK_IDEAS = [
-  { id: 'before-after', title: 'قبل وبعد', pitch: 'بتورّي الفرق بين الحال قبل وبعد الشغل، صورة باهتة جنب صورة منوّرة.',
+  { id: 'before-after', title: 'قبل وبعد', pitch: 'الشاشة تنقسم نصين: قبل باهت وبعد منوّر.', short: 'محتاجة صورتين',
     note: 'محتاج صورتين لنفس الحاجة: واحدة قبل وواحدة بعد.',
     needs: { minPhotos: 2, usesPhotos: true, minScenes: 2, maxScenes: 6, cap: 60, hard: 90 } },
-  { id: 'question-answer', title: 'سؤال وجواب', pitch: 'سؤال بيشغل الزبون وبعده الإجابة، كلام بس من غير صور.',
+  { id: 'question-answer', title: 'سؤال وجواب', pitch: 'سؤال من الزبون يفتح الكلام، وبعده الجواب.', short: 'من غير صور',
     note: 'من غير صور. اكتب سطر سؤال وبعده سطر جوابه (عدد السطور زوجي، والسؤال لحد ٣٠ حرف).',
     needs: { minPhotos: 0, usesPhotos: false, minScenes: 2, maxScenes: 8, even: true, cap: 60, hard: 90, qMax: 30 } },
-  { id: 'steps', title: 'خطوات', pitch: 'الشغل مقسوم خطوات مرقّمة ١ و٢ و٣، والزبون يشوف الطريق كله.',
+  { id: 'steps', title: 'خطوات', pitch: 'الشغل خطوات مرقّمة، كل خطوة بصورة.', short: 'صورة لكل خطوة (لحد ٤)',
     note: 'لحد ٤ خطوات، صورة لكل خطوة.',
     needs: { minPhotos: 0, usesPhotos: true, minScenes: 2, maxScenes: 4, cap: 50, hard: 80 } },
-  { id: 'comparison', title: 'مقارنة', pitch: 'مع وبدون: كل مشهد يبدأ باهت وبعدين ينوّر، فالفرق يبان لوحده.',
+  { id: 'comparison', title: 'مقارنة', pitch: 'كل مشهد يبدأ باهت وينوّر، والفرق يبان.', short: 'صورة لكل مشهد',
     note: 'صورة لكل مشهد.',
     needs: { minPhotos: 0, usesPhotos: true, minScenes: 2, maxScenes: 6, cap: 50, hard: 80 } },
-  { id: 'customer-voice', title: 'محادثة عميل', pitch: 'كلام زبون بيتكتب في محادثة، وبعده ردّك بالرقم أو الجملة التعريفية.',
+  { id: 'customer-voice', title: 'محادثة عميل', pitch: 'كلام الزبون بيتكتب في محادثة، وردّك بعده.', short: 'صورة لكل مشهد',
     note: 'الرد سطر واحد لكل الإعلان (الرقم في آخر مشهد، والجملة التعريفية في الباقي).',
     needs: { minPhotos: 0, usesPhotos: true, minScenes: 2, maxScenes: 6, cap: 70, hard: 110 } },
-  { id: 'countdown', title: 'عدّاد', pitch: 'عدّاد ٣ و٢ و١ بيحسّس الزبون إن العرض هيخلص.',
+  { id: 'countdown', title: 'عدّاد', pitch: 'عدّاد ٣ و٢ و١ بيحسّس إن العرض هيخلص.', short: 'صورة لكل مشهد',
     note: 'خانة السعر بتفضل فاضية، ومش بنكتب أي سعر.',
     needs: { minPhotos: 0, usesPhotos: true, minScenes: 2, maxScenes: 6, cap: 50, hard: 80 } },
 ];
@@ -478,13 +479,14 @@ function showIdeas(list) {
     img.onerror = () => { img.style.display = 'none'; };
     const tx = document.createElement('div'); tx.className = 'tx';
     const t = document.createElement('b'); t.textContent = idea.title;
-    const p = document.createElement('span'); p.textContent = idea.pitch;
+    const p = document.createElement('span'); p.className = 'pitch'; p.textContent = idea.pitch;
     const r = document.createElement('span'); r.className = 'req';
     const n = idea.needs || {};
-    r.textContent = idea.note + (n.usesPhotos === false && photos.length ? ' الصور اللي ضفتها هتتتجاهل في الفكرة دي.' : '') + ' (لحد ' + n.hard + ' حرف في السطر)';
+    r.textContent = (idea.short || idea.note || '') + ' · لحد ' + n.hard + ' حرف';
     tx.appendChild(t); tx.appendChild(p); tx.appendChild(r);
     if (st.block) { const w = document.createElement('span'); w.className = 'why'; w.textContent = 'مش متاحة دلوقتي: ' + st.block; tx.appendChild(w); }
     else if (st.warn) { const w = document.createElement('span'); w.className = 'warn'; w.textContent = st.warn; tx.appendChild(w); }
+    else if (n.usesPhotos === false && photos.length) { const w = document.createElement('span'); w.className = 'warn'; w.textContent = 'الصور اللي ضفتها هتتجاهل في الفكرة دي.'; tx.appendChild(w); }
     b.appendChild(img); b.appendChild(tx);
     if (st.block) b.setAttribute('aria-disabled', 'true');
     b.addEventListener('click', () => { if (!st.block) startRender(idea.id, st.chunks, idea.needs && idea.needs.usesPhotos === false); });
