@@ -25,6 +25,10 @@ on:
         description: 'Scene 2 text (legacy)'
         required: false
         default: ''
+      streak:
+        description: 'internal: consecutive queue re-dispatches'
+        required: false
+        default: '0'
       script:
         description: 'Whole video text (split across the photos)'
         required: false
@@ -36,6 +40,7 @@ concurrency:
 
 permissions:
   contents: write
+  actions: write
 
 jobs:
   render:
@@ -1475,3 +1480,22 @@ jobs:
         run: |
           if [ -z "$WORKER_URL" ] || [ -z "$JOB_ID" ]; then echo "nothing to ack"; exit 0; fi
           curl -s -X POST -H "x-relay-key: $RELAY_KEY" "$WORKER_URL/ack/$JOB_ID" || true
+      - name: Continue queue
+        if: success() && steps.poll.outputs.has_job == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKER_URL: ${{ vars.WORKER_URL }}
+          RELAY_KEY: ${{ secrets.RELAY_KEY }}
+          STREAK: ${{ inputs.streak }}
+        run: |
+          if [ -z "$WORKER_URL" ] || [ -z "$JOB_ID" ]; then echo "no relay job in this run, nothing to continue"; exit 0; fi
+          N=$(curl -s -H "x-relay-key: $RELAY_KEY" "$WORKER_URL/queue" | python3 -c "import sys,json; print(len(json.load(sys.stdin).get('jobs') or []))" 2>/dev/null || echo 0)
+          echo "jobs still queued: $N"
+          if [ "$N" -lt 1 ]; then exit 0; fi
+          S=$(( ${STREAK:-0} + 1 ))
+          if [ "$S" -gt 20 ]; then
+            echo "::error::queue re-dispatch ceiling (20) reached, stopping. The cron will carry on every 5 minutes."
+            echo "CEILING REACHED after 20 consecutive re-dispatches" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          gh workflow run render.yml --ref main -f streak="$S" || echo "dispatch failed, the cron will pick the next job"
