@@ -78,6 +78,8 @@
 .pick-btn small{color:var(--muted);font-size:11px}
 .pick-btn.on{border-color:var(--gold);background:linear-gradient(180deg,#2a2214,#1a150d);box-shadow:0 0 0 1px rgba(232,192,125,.25) inset}
 .pick-btn .sw{display:block;width:22px;height:22px;border-radius:50%;margin:0 auto 6px;border:1px solid #00000055}
+.idea .use{display:block;margin-top:7px;font-size:12.5px;color:#cfc6b4;line-height:1.5}
+.idea .fit{font-weight:400;font-size:11.5px;color:#8b8375}
 </style>
 </head>
 <body>
@@ -508,24 +510,68 @@ function backToForm() {
 }
 document.getElementById('ideasBack').addEventListener('click', backToForm);
 
+const AR = '٠١٢٣٤٥٦٧٨٩';
+const arNum = (n) => String(n).replace(/\d/g, (d) => AR[d]);
+
+function usedCount(idea) {
+  const n = idea.needs || {};
+  if (n.usesPhotos === false || !photos.length) return 0;
+  return Math.min(photos.length, n.maxScenes || 20);
+}
+
+// evenly spread k picks over total items: first and last included when k > 1
+function spreadIdx(total, k) {
+  if (k >= total) return Array.from({ length: total }, (_, i) => i);
+  if (k === 1) return [0];
+  const out = [];
+  for (let i = 0; i < k; i++) out.push(Math.round(i * (total - 1) / (k - 1)));
+  return out;
+}
+
 function chunksFor(idea) {
   const n = idea.needs || {};
   const raw = scriptEl.value;
-  if (n.usesPhotos === false) return unitsOf(raw);               // type only: each line is one scene
-  if (photos.length) return splitScript(raw, Math.min(photos.length, n.maxScenes || 20));
+  if (n.usesPhotos === false) return unitsOf(raw);
+  if (photos.length) return splitScript(raw, usedCount(idea));
   const units = unitsOf(raw);
   const cnt = Math.max(1, Math.min(units.length, n.maxScenes || MAX_AUTO, MAX_AUTO));
   return units.length <= cnt ? units : splitScript(raw, cnt).filter(Boolean);
 }
 
+// one plain fact line: how many of his photos this idea will use
+function useLine(idea) {
+  const n = idea.needs || {};
+  if (n.usesPhotos === false) return photos.length ? 'الفكرة دي من غير صور، وصورك مش هتتستخدم.' : '';
+  if (!photos.length) return '';
+  const k = usedCount(idea), t = photos.length;
+  if (k >= t) return 'هستخدم ' + (t === 1 ? 'الصورة' : 'كل الـ ' + arNum(t) + ' صور') + '.';
+  const why = idea.id === 'steps' ? ' (الخطوات لحد ' + arNum(n.maxScenes) + ')' : ' (الفكرة دي لحد ' + arNum(n.maxScenes) + ' مشاهد)';
+  return 'هستخدم ' + arNum(k) + ' من ' + arNum(t) + ' صور' + why + '، موزعة على الفيديو.';
+}
+
+// quiet "fits your text" tag, strong signals only
+function fitsText(id) {
+  const t = scriptEl.value;
+  const lines = t.split(/\n+/).map((x) => x.trim()).filter(Boolean);
+  if (id === 'question-answer') return lines.filter((l) => /[؟?]\s*$/.test(l)).length >= 2;
+  if (id === 'countdown') return /(خصم|آخر يوم|لفترة محدودة|هينتهي|هيخلص|ينتهي|[%٪])/.test(t);
+  if (id === 'steps') return /(خطوة|أولا|أولاً|ثانيا|ثانياً)/.test(t) || lines.filter((l) => /^[\d١-٩]+\s*[.)\-]/.test(l)).length >= 2;
+  if (id === 'before-after') return /قبل/.test(t) && /بعد/.test(t);
+  if (id === 'customer-voice') return /(قالولي|بيقولوا|زبون قال|عميل قال|رأي عملائنا|تقييم)/.test(t);
+  if (id === 'comparison') return /(من غير|بدون)/.test(t) && /(\bمع\b)/.test(t);
+  return false;
+}
+
 function checkIdeaPage(idea) {
   const n = idea.needs || {};
   const ch = chunksFor(idea);
-  const out = { block: '', warn: '', chunks: ch };
-  if (photos.length < (n.minPhotos || 0)) { out.block = 'محتاجة ' + n.minPhotos + ' صور على الأقل، وانت ضفت ' + photos.length + '.'; return out; }
-  if (n.usesPhotos !== false && photos.length > (n.maxScenes || 99)) { out.block = 'أقصاها ' + n.maxScenes + ' مشاهد، وانت ضفت ' + photos.length + ' صور. شيل ' + (photos.length - n.maxScenes) + '.'; return out; }
-  if (ch.length < (n.minScenes || 1)) { out.block = 'محتاجة ' + n.minScenes + ' مشاهد على الأقل. زوّد النص.'; return out; }
-  if (ch.length > (n.maxScenes || 99)) { out.block = 'أقصاها ' + n.maxScenes + ' مشاهد.'; return out; }
+  const out = { block: '', warn: '', chunks: ch, use: useLine(idea) };
+  if ((n.minPhotos || 0) > 0 && photos.length < n.minPhotos) {
+    out.block = photos.length === 1 ? 'صورة واحدة مش هتطلع فيديو، ضيف صورة تانية.' : 'محتاجة ' + arNum(n.minPhotos) + ' صور على الأقل.';
+    return out;
+  }
+  if (ch.length < (n.minScenes || 1)) { out.block = 'محتاجة ' + arNum(n.minScenes) + ' مشاهد على الأقل. زوّد النص.'; return out; }
+  if (ch.length > (n.maxScenes || 99)) { out.block = 'أقصاها ' + arNum(n.maxScenes) + ' مشاهد.'; return out; }
   if (n.even && ch.length % 2 !== 0) { out.block = 'اكتب كل سؤال في سطر وجوابه في السطر اللي بعده (عدد السطور زوجي). عندك ' + ch.length + '.'; return out; }
   for (let i = 0; i < ch.length; i++) {
     const len = ch[i].trim().length;
@@ -539,8 +585,12 @@ function checkIdeaPage(idea) {
 
 function showIdeas(list) {
   ideaListEl.innerHTML = '';
-  list.forEach((idea) => {
+  const base = list.slice();
+  const fit = base.filter((i) => fitsText(i.id));
+  const ordered = fit.concat(base.filter((i) => !fitsText(i.id)));
+  ordered.forEach((idea) => {
     const st = checkIdeaPage(idea);
+    st.fit = !st.block && fitsText(idea.id);
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'idea' + (st.block ? ' off' : '');
@@ -557,13 +607,14 @@ function showIdeas(list) {
     const r = document.createElement('span'); r.className = 'req';
     const n = idea.needs || {};
     r.textContent = (idea.short || idea.note || '') + ' · لحد ' + n.hard + ' حرف';
+    if (st.fit) { const g = document.createElement('small'); g.className = 'fit'; g.textContent = ' · مناسبة لنصك'; t.appendChild(g); }
     tx.appendChild(t); tx.appendChild(p); tx.appendChild(r);
+    if (st.use) { const u = document.createElement('span'); u.className = 'use'; u.textContent = st.use; tx.appendChild(u); }
     if (st.block) { const w = document.createElement('span'); w.className = 'why'; w.textContent = 'مش متاحة دلوقتي: ' + st.block; tx.appendChild(w); }
     else if (st.warn) { const w = document.createElement('span'); w.className = 'warn'; w.textContent = st.warn; tx.appendChild(w); }
-    else if (n.usesPhotos === false && photos.length) { const w = document.createElement('span'); w.className = 'warn'; w.textContent = 'الصور اللي ضفتها هتتجاهل في الفكرة دي.'; tx.appendChild(w); }
     b.appendChild(img); b.appendChild(tx);
     if (st.block) b.setAttribute('aria-disabled', 'true');
-    b.addEventListener('click', () => { if (!st.block) startRender(idea.id, st.chunks, idea.needs && idea.needs.usesPhotos === false); });
+    b.addEventListener('click', () => { if (!st.block) startRender(idea.id, st.chunks, idea.needs && idea.needs.usesPhotos === false, spreadIdx(photos.length, usedCount(idea))); });
     ideaListEl.appendChild(b);
   });
   f.classList.add('hidden');
@@ -596,7 +647,7 @@ f.addEventListener('submit', async (ev) => {
   showIdeas(list);
 });
 
-async function startRender(ideaId, chunks, noPhotos) {
+async function startRender(ideaId, chunks, noPhotos, usedIdx) {
   const { fd, pass } = pending;
   const auto = noPhotos || !photos.length;
   const payload = {
@@ -606,7 +657,7 @@ async function startRender(ideaId, chunks, noPhotos) {
     ...(SHOW_DESIGN_UI ? { theme, accent } : {}),
     idea: ideaId,
     scenes: chunks,
-    photos: noPhotos ? [] : photos.map(p => ({ mime: p.mime, b64: p.b64 })),
+    photos: noPhotos ? [] : (usedIdx || photos.map((_, i) => i)).map(i => ({ mime: photos[i].mime, b64: photos[i].b64 })),
   };
   note.textContent = auto
     ? 'مفيش صور، فهنعمل صورة لكل مشهد من النص. الفيديو ممكن ياخد لحد ٨ دقايق. سيب الصفحة مفتوحة وهيظهر هنا لما يخلص.'
