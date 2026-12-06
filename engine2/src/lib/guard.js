@@ -3,10 +3,13 @@
 // A throw from calculateMetadata or from the composition itself aborts the render with a
 // non-zero exit code, so the queue can never produce a black video with voice over it.
 // The code in the message is stable: key your queue's error handling on it.
+//
+// Photo count is not a reason to refuse: every composition takes one photo or twenty.
+// The only refusal left is a job with no scene at all, because there is nothing to draw.
 
 export const REASONS = {
-  E_BEFORE_AFTER_NEEDS_TWO_PHOTOS:
-    'before-after needs at least 2 scenes with photos: the first two are the matched before/after pair, one photo cannot be split into a before and an after',
+  E_NEEDS_AT_LEAST_ONE_PHOTO:
+    'this job has no scenes at all, so there is no photo to draw: send at least one scene with one photo',
 };
 
 export const requireScenes = (props, min, code) => {

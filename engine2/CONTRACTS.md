@@ -13,9 +13,9 @@ from a fixed timer.
 
 | # | composition id | reusable | text lines it draws | photos | sample length | hard limit |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | `before-after` | yes | 1 caption per scene | 1 per scene, **first two must be a matched pair** | 18.9s | needs 2+ scenes; with 1 photo it has nothing to split |
+| 1 | `before-after` | yes | 1 caption per scene | 1 per scene | 18.9s | none: 1 to 20 scenes; with a single scene the photo plays full frame with no split |
 | 2 | `question-answer` | yes | 1 line per scene, alternating question / answer | **none used** (type-only) | 21.4s | scene count must be even; questions capped at 30 characters |
-| 3 | `steps` | yes | 1 caption per step | 1 per step | 18.9s | **exactly 4 steps max**; a 5th scene plays audio with no picture |
+| 3 | `steps` | yes | 1 caption per step | 1 per step | 18.9s | none: any number of steps, each scene is one step |
 | 4 | `comparison` | yes | 1 caption per scene | 1 per scene | 18.9s | none beyond text length |
 | 5 | `customer-voice` | yes, with a caveat | 1 customer line per scene + one reply line | 1 per scene (blurred backdrop) | 18.9s | the reply is one shared line, not per-scene copy |
 | 6 | `countdown` | yes | 1 caption per scene | 1 per scene | 18.9s | **no price or discount is ever drawn**; the price box is an empty slot |
@@ -69,9 +69,9 @@ scenes are its answer (accent card). One question must be followed by its answer
 has to be even, and each pair is one audio clip each: 6 scenes = 3 questions + 3 answers.
 
 ### 3 `steps`
-Numbered ring, tick track, photo card. It counts steps itself (`خطوة 1 من 4`). The code slices to
-four steps: a fifth scene's voice plays over the fourth step's picture. If a script needs five
-steps, this concept needs a code change, not a props change.
+Numbered ring, tick track, photo card. It counts steps itself from the job (`خطوة 3 من 10`), so the
+counter and the dot row follow however many scenes the job has: one step or twenty, nothing is
+dropped. Past eight steps the dots tighten so the row still fits the frame.
 
 ### 4 `comparison`
 Layered parallax: backdrop, accent band and photo card at three speeds. Each scene flips halfway
@@ -135,19 +135,25 @@ before it renders at all: `before-after` 60 / 90, `question-answer` 60 per answe
 question / 90, `steps` 50 / 80, `comparison` 50 / 80, `customer-voice` 70 / 110, `countdown` 50 / 80
 characters (safe / hard).
 
-**1b. before-after with fewer than two photos.** It refuses instead of rendering. Both
-`calculateMetadata` and the component throw `E_BEFORE_AFTER_NEEDS_TWO_PHOTOS`, so the render exits
-non-zero and no mp4 is produced. I tested it: one scene, `npx remotion render`, exit code 1, the
-error text carries the code, nothing written. Key your queue's handling on that code.
+**1b. Photo count is never a refusal.** Every concept takes one photo or twenty. The one case that
+used to refuse, `before-after` with a single photo, no longer does: the single photo plays full frame
+as one shot with the before/after split left out, and the "بعد" chip is hidden because there is no
+before to compare against. The only refusal left is a job with no scene at all, which throws
+`E_NEEDS_AT_LEAST_ONE_PHOTO` (render exits 1, no mp4). One practical ceiling is real and is not a
+design cap: the validator is tested up to 20 scenes, because a 20-scene ad at 24 fps is over a
+minute of video and takes a few minutes to render. Ten scenes render in about 2.5 minutes on one
+core here.
 
-**2. Which need exactly N photos, and what happens with a third or a single photo?**
-- `before-after`: 1 per scene, and the first two must be a matched pair. With a single photo there
-  is no before/after split, so the ad is broken. A third photo is fine (it becomes an after shot).
-- `steps`: 1 per step, 4 steps maximum; a 5th scene is dropped visually.
-- `comparison`, `customer-voice`, `countdown`: 1 photo per scene, any number of scenes; extra
-  photos are extra scenes. In `customer-voice` the photo is only the blurred backdrop.
-- `question-answer`: uses no photos at all. Pass none; any photo you do pass is ignored, and the
-  validator lists it as a note rather than rendering it.
+**2. How many photos does each concept use when given ten, and is that a limit?**
+- `before-after`: uses 10. No limit (the four-scene split-plus-after-shots layout extends to any
+  count). A limit that used to exist, now removed: it required two.
+- `question-answer`: uses 0. It is a type-only concept and draws no photos at all. Not a refusal,
+  and not silent either: the validator prints "photos: 10 provided, 0 used" and notes each ignored
+  photo.
+- `steps`: uses 10. A limit that used to exist, now removed: it was capped at four steps.
+- `comparison`: uses 10. No limit.
+- `customer-voice`: uses 10. No limit on photos; the reply bubble is still one line for the whole ad.
+- `countdown`: uses 10. No limit.
 
 **3. Which concept depends on a price or an offer the user has not supplied?**
 Only `countdown`. It hardcodes the "OFFER ENDS" idea and an empty price box; it draws no number and

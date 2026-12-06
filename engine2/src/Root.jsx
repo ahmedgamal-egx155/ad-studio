@@ -25,7 +25,7 @@ export const Root = () => (
     <Composition id="full-bleed" component={FullBleed} defaultProps={example} calculateMetadata={({props}) => meta(props)} />
     <Composition id="big-type" component={BigType} defaultProps={example} calculateMetadata={({props}) => meta(props)} />
     <Composition id="offer-cards" component={OfferCards} defaultProps={example} calculateMetadata={({props}) => meta(props)} />
-    <Composition id="before-after" component={BeforeAfter} defaultProps={sample} calculateMetadata={({props}) => {requireScenes(props, 2, 'E_BEFORE_AFTER_NEEDS_TWO_PHOTOS'); return meta(props);}} />
+    <Composition id="before-after" component={BeforeAfter} defaultProps={sample} calculateMetadata={({props}) => {requireScenes(props, 1, 'E_NEEDS_AT_LEAST_ONE_PHOTO'); return meta(props);}} />
     <Composition id="question-answer" component={QuestionAnswer} defaultProps={qa} calculateMetadata={({props}) => meta(props)} />
     <Composition id="steps" component={Steps} defaultProps={sample} calculateMetadata={({props}) => meta(props)} />
     <Composition id="comparison" component={Comparison} defaultProps={sample} calculateMetadata={({props}) => meta(props)} />

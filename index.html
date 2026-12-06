@@ -480,24 +480,24 @@ function showErr(msg) {
 }
 
 const FALLBACK_IDEAS = [
-  { id: 'before-after', title: 'قبل وبعد', pitch: 'الشاشة تنقسم نصين: قبل باهت وبعد منوّر.', short: 'محتاجة صورتين',
+  { id: 'before-after', title: 'قبل وبعد', pitch: 'الشاشة تنقسم نصين: قبل باهت وبعد منوّر.', short: 'صورة لكل مشهد',
     note: 'محتاج صورتين لنفس الحاجة: واحدة قبل وواحدة بعد.',
-    needs: { minPhotos: 2, usesPhotos: true, minScenes: 2, maxScenes: 6, cap: 60, hard: 90 } },
+    needs: { minPhotos: 0, usesPhotos: true, minScenes: 1, maxScenes: 20, cap: 60, hard: 90 } },
   { id: 'question-answer', title: 'سؤال وجواب', pitch: 'سؤال من الزبون يفتح الكلام، وبعده الجواب.', short: 'من غير صور',
     note: 'من غير صور. اكتب سطر سؤال وبعده سطر جوابه (عدد السطور زوجي، والسؤال لحد ٣٠ حرف).',
-    needs: { minPhotos: 0, usesPhotos: false, minScenes: 2, maxScenes: 8, even: true, cap: 60, hard: 90, qMax: 30 } },
-  { id: 'steps', title: 'خطوات', pitch: 'الشغل خطوات مرقّمة، كل خطوة بصورة.', short: 'صورة لكل خطوة (لحد ٤)',
+    needs: { minPhotos: 0, usesPhotos: false, minScenes: 2, maxScenes: 20, even: true, cap: 60, hard: 90, qMax: 30 } },
+  { id: 'steps', title: 'خطوات', pitch: 'الشغل خطوات مرقّمة، كل خطوة بصورة.', short: 'صورة لكل خطوة',
     note: 'لحد ٤ خطوات، صورة لكل خطوة.',
-    needs: { minPhotos: 0, usesPhotos: true, minScenes: 2, maxScenes: 4, cap: 50, hard: 80 } },
+    needs: { minPhotos: 0, usesPhotos: true, minScenes: 1, maxScenes: 20, cap: 50, hard: 80 } },
   { id: 'comparison', title: 'مقارنة', pitch: 'كل مشهد يبدأ باهت وينوّر، والفرق يبان.', short: 'صورة لكل مشهد',
     note: 'صورة لكل مشهد.',
-    needs: { minPhotos: 0, usesPhotos: true, minScenes: 2, maxScenes: 6, cap: 50, hard: 80 } },
+    needs: { minPhotos: 0, usesPhotos: true, minScenes: 1, maxScenes: 20, cap: 50, hard: 80 } },
   { id: 'customer-voice', title: 'محادثة عميل', pitch: 'كلام الزبون بيتكتب في محادثة، وردّك بعده.', short: 'صورة لكل مشهد',
     note: 'الرد سطر واحد لكل الإعلان (الرقم في آخر مشهد، والجملة التعريفية في الباقي).',
-    needs: { minPhotos: 0, usesPhotos: true, minScenes: 2, maxScenes: 6, cap: 70, hard: 110 } },
+    needs: { minPhotos: 0, usesPhotos: true, minScenes: 1, maxScenes: 20, cap: 70, hard: 110 } },
   { id: 'countdown', title: 'عدّاد', pitch: 'عدّاد ٣ و٢ و١ بيحسّس إن العرض هيخلص.', short: 'صورة لكل مشهد',
     note: 'خانة السعر بتفضل فاضية، ومش بنكتب أي سعر.',
-    needs: { minPhotos: 0, usesPhotos: true, minScenes: 2, maxScenes: 6, cap: 50, hard: 80 } },
+    needs: { minPhotos: 0, usesPhotos: true, minScenes: 1, maxScenes: 20, cap: 50, hard: 80 } },
 ];
 const ideasEl = document.getElementById('ideas');
 const ideaListEl = document.getElementById('ideaList');
@@ -544,9 +544,8 @@ function useLine(idea) {
   if (n.usesPhotos === false) return photos.length ? 'الفكرة دي من غير صور، وصورك مش هتتستخدم.' : '';
   if (!photos.length) return '';
   const k = usedCount(idea), t = photos.length;
-  if (k >= t) return 'هستخدم ' + (t === 1 ? 'الصورة' : 'كل الـ ' + arNum(t) + ' صور') + '.';
-  const why = idea.id === 'steps' ? ' (الخطوات لحد ' + arNum(n.maxScenes) + ')' : ' (الفكرة دي لحد ' + arNum(n.maxScenes) + ' مشاهد)';
-  return 'هستخدم ' + arNum(k) + ' من ' + arNum(t) + ' صور' + why + '، موزعة على الفيديو.';
+  if (k >= t) return t === 1 ? 'هستخدم الصورة.' : 'هستخدم كل الـ' + arNum(t) + ' صور.';
+  return 'هستخدم ' + arNum(k) + ' من ' + arNum(t) + ' صور، موزعة على الفيديو (أقصى حاجة ' + arNum(n.maxScenes) + ' مشهد عشان الفيديو ما يطولش).';
 }
 
 // quiet "fits your text" tag, strong signals only
@@ -566,10 +565,6 @@ function checkIdeaPage(idea) {
   const n = idea.needs || {};
   const ch = chunksFor(idea);
   const out = { block: '', warn: '', chunks: ch, use: useLine(idea) };
-  if ((n.minPhotos || 0) > 0 && photos.length < n.minPhotos) {
-    out.block = photos.length === 1 ? 'صورة واحدة مش هتطلع فيديو، ضيف صورة تانية.' : 'محتاجة ' + arNum(n.minPhotos) + ' صور على الأقل.';
-    return out;
-  }
   if (ch.length < (n.minScenes || 1)) { out.block = 'محتاجة ' + arNum(n.minScenes) + ' مشاهد على الأقل. زوّد النص.'; return out; }
   if (ch.length > (n.maxScenes || 99)) { out.block = 'أقصاها ' + arNum(n.maxScenes) + ' مشاهد.'; return out; }
   if (n.even && ch.length % 2 !== 0) { out.block = 'اكتب كل سؤال في سطر وجوابه في السطر اللي بعده (عدد السطور زوجي). عندك ' + ch.length + '.'; return out; }

@@ -12,6 +12,8 @@ const Step = ({scene, th, idx, total}) => {
   const {fps} = useVideoConfig();
   const ring = interpolate(frame, [2, 18], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
   const cap = fitFor('steps:caption', scene.caption);
+  const dotGap = total > 8 ? 8 : 18;
+  const dotW = total > 8 ? 18 : 26;
   const num = spring({frame: frame - 10, fps, config: {damping: 10, stiffness: 200}});
   const photo = spring({frame: frame - 6, fps, config: {damping: 18, stiffness: 120}});
   const line = interpolate(frame, [14, 34], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
@@ -56,12 +58,12 @@ const Step = ({scene, th, idx, total}) => {
         {cap.lines.map((ln, i) => <div key={i} style={{whiteSpace: 'nowrap'}}>{ln}</div>)}
       </div>
 
-      <div style={{position: 'absolute', bottom: 190, left: 0, right: 0, display: 'flex', justifyContent: 'center', gap: 18}}>
+      <div style={{position: 'absolute', bottom: 190, left: 0, right: 0, display: 'flex', justifyContent: 'center', gap: dotGap}}>
         {Array.from({length: total}).map((_, i) => (
           <div
             key={i}
             style={{
-              width: i === idx ? 74 : 26,
+              width: i === idx ? Math.max(48, dotW * 2.8) : dotW,
               height: 12,
               borderRadius: 6,
               background: i < idx ? th.accent : i === idx ? th.accent : 'rgba(255,255,255,0.22)',
@@ -79,11 +81,12 @@ export const Steps = (props) => {
   useFonts();
   const th = theme(props);
   const tl = computeTimeline(props);
-  const total = Math.min(4, tl.items.length);
+  // Any number of steps: the count comes from the job, nothing is capped or dropped.
+  const total = Math.max(1, tl.items.length);
   return (
     <AbsoluteFill style={{backgroundColor: th.ink}}>
       <Fonts />
-      {tl.items.slice(0, total).map((scene, i) => (
+      {tl.items.map((scene, i) => (
         <Sequence key={i} from={Math.max(0, scene.startF - 8)} durationInFrames={scene.durF + 22} name={`step${i + 1}`}>
           <Step scene={scene} th={th} idx={i} total={total} />
         </Sequence>

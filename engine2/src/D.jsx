@@ -36,7 +36,7 @@ const Split = ({a, b, th, dur}) => {
   );
 };
 
-const AfterShot = ({scene, th}) => {
+const AfterShot = ({scene, th, showChip = true}) => {
   const frame = useCurrentFrame();
   const dur = scene.durF + 14;
   const opIn = interpolate(frame, [0, 7], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
@@ -49,9 +49,11 @@ const AfterShot = ({scene, th}) => {
         <Img src={asset(scene.photo)} style={{width: '100%', height: '100%', objectFit: 'cover', filter: 'saturate(1.1) contrast(1.05)'}} />
       </AbsoluteFill>
       <AbsoluteFill style={{background: 'linear-gradient(to top, rgba(0,0,0,0.92) 0%, rgba(0,0,0,0.15) 55%, rgba(0,0,0,0.5) 100%)'}} />
-      <div style={{position: 'absolute', top: 150, right: 60, padding: '10px 26px', borderRadius: 30, background: th.accent}}>
-        <div style={{fontFamily: 'KufiBlack', fontSize: 34, color: th.ink}}>{th.afterLabel}</div>
-      </div>
+      {showChip ? (
+        <div style={{position: 'absolute', top: 150, right: 60, padding: '10px 26px', borderRadius: 30, background: th.accent}}>
+          <div style={{fontFamily: 'KufiBlack', fontSize: 34, color: th.ink}}>{th.afterLabel}</div>
+        </div>
+      ) : null}
       <div style={{position: 'absolute', bottom: 210, left: 80, right: 80, direction: 'rtl'}}>
         <Words text={cap.text} lines={cap.lines} startF={4} size={cap.size} />
       </div>
@@ -61,7 +63,7 @@ const AfterShot = ({scene, th}) => {
 };
 
 export const BeforeAfter = (props) => {
-  requireScenes(props, 2, 'E_BEFORE_AFTER_NEEDS_TWO_PHOTOS');
+  requireScenes(props, 1, 'E_NEEDS_AT_LEAST_ONE_PHOTO');
   useFonts();
   const th = theme(props);
   const tl = computeTimeline(props);
@@ -73,6 +75,12 @@ export const BeforeAfter = (props) => {
       {items.length > 1 ? (
         <Sequence from={0} durationInFrames={pairEnd} name="beforeafter">
           <Split a={items[0]} b={items[1]} th={th} dur={pairEnd} />
+        </Sequence>
+      ) : null}
+      {/* One photo: no before/after split, the single photo plays full frame as the after shot. */}
+      {items.length === 1 ? (
+        <Sequence from={0} durationInFrames={tl.totalFrames} name="single">
+          <AfterShot scene={items[0]} th={th} showChip={false} />
         </Sequence>
       ) : null}
       {items.slice(2).map((scene, i) => (
