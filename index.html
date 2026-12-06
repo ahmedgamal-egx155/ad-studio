@@ -59,6 +59,11 @@
   .hidden{display:none}
   .fallback{font-size:12px;color:var(--muted);text-align:center;margin-top:14px}
   .fallback a{color:#b9a67f}
+.idea{display:block;width:100%;text-align:right;background:#14141a;color:#f3f1ec;border:1px solid #2a2a33;border-radius:14px;padding:14px;margin:0 0 10px;font:inherit;cursor:pointer}
+.idea:active{border-color:#e8c07d}
+.idea b{display:block;font-size:17px;margin-bottom:4px}
+.idea span{display:block;font-size:14px;color:#cfc6b4;line-height:1.6}
+.idea em{display:inline-block;margin-top:6px;font-style:normal;font-size:12px;color:#e8c07d;border:1px solid #4a3d22;border-radius:999px;padding:2px 10px}
 </style>
 </head>
 <body>
@@ -137,11 +142,18 @@
         <span style="font-size:14px">كود الدخول (مرة واحدة، هيتحفظ على الموبايل)</span>
         <input id="pass" name="pass" type="password" autocomplete="current-password" inputmode="text" style="width:100%;padding:12px;border-radius:12px;border:1px solid #2a2a33;background:#0e0e12;color:#f3f1ec;font-size:16px;margin-top:6px" />
       </label>
-      <button class="go" id="go" type="submit">اعمل الفيديو دلوقتي</button>
+      <button class="go" id="go" type="submit">اقترح عليا أفكار للإعلان</button>
       <div class="note" id="note">الفيديو بياخد من دقيقة لتلاتة. سيب الصفحة مفتوحة وهيظهر هنا لما يخلص.</div>
       <div class="err hidden" id="err"></div>
     </div>
   </form>
+
+  <div class="card hidden" id="ideas">
+    <label style="margin-top:0">اختار فكرة الإعلان</label>
+    <div class="note" style="text-align:right;margin:0 0 10px">اضغط على الفكرة اللي عجبتك وهنعمل الفيديو بشكلها.</div>
+    <div id="ideaList"></div>
+    <button class="go" id="ideasBack" type="button" style="margin-top:10px;background:#1b1b22;color:#f3f1ec">رجوع للنص</button>
+  </div>
 
   <div class="card hidden" id="progress">
     <label style="margin-top:0">حالة الفيديو</label>
@@ -159,12 +171,10 @@
     <label style="margin-top:0">الفيديو جاهز</label>
     <video id="vid" controls playsinline preload="metadata"></video>
     <a class="dl" id="dl" download>نزّل الفيديو على موبايلك</a>
+    <div class="note" style="text-align:right;margin-top:8px">الفيديو محفوظ ٢٤ ساعة بس وبعدها بيتمسح لوحده. نزّله على موبايلك دلوقتي.</div>
     <button class="go" id="again" type="button" style="margin-top:12px">اعمل فيديو تاني</button>
   </div>
 
-  <div class="fallback" id="fallback">
-    لو حصلت مشكلة في التحميل، <a id="ghlink" href="#">ابعت الطلب من هنا</a>
-  </div>
 </div>
 
 <script>
@@ -179,7 +189,6 @@ function ownerPass() {
   return localStorage.getItem(PASS_STORE) || '';
 }
 const PAGES = "https://ahmedgamal-egx155.github.io/ad-studio";
-const GH = "https://github.com/ahmedgamal-egx155/ad-studio/issues/new";
 
 const f = document.getElementById('f');
 const go = document.getElementById('go');
@@ -387,11 +396,39 @@ function showErr(msg) {
   err.classList.remove('hidden');
 }
 
-async function headOk(url) {
-  try {
-    const r = await fetch(url + '?t=' + Date.now(), { method: 'HEAD', cache: 'no-store' });
-    return r.ok;
-  } catch (e) { return false; }
+const FALLBACK_IDEAS = [
+  { id: 'full-bleed', title: 'صورة كاملة', motion: 'تقريب بطيء + كلام كلمة كلمة', pitch: 'الصورة ماليه الشاشة وبتقرّب ببطء، والكلام بيظهر كلمة كلمة فوقها.' },
+  { id: 'big-type', title: 'الكلام هو البطل', motion: 'حروف ضخمة + خلفية مموّهة بتتحرك', pitch: 'الجملة بحروف ضخمة على صورة مموّهة بتطفو، وشريط تقدّم رفيع.' },
+  { id: 'offer-cards', title: 'كروت العرض', motion: 'قطع سريع + مسح ملوّن', pitch: 'كروت ملوّنة بتتبدّل بقطع سريع ومسح، والصورة جوه إطار بلون البراند.' },
+  { id: 'classic', title: 'الكلاسيك', motion: 'ظهور ناعم + زوم خفيف', pitch: 'التصميم الحالي: صورة بزوم خفيف وجملة بتظهر بنعومة وخاتمة بالتليفون.' },
+];
+const ideasEl = document.getElementById('ideas');
+const ideaListEl = document.getElementById('ideaList');
+let pending = null;
+
+function backToForm() {
+  ideasEl.classList.add('hidden');
+  f.classList.remove('hidden');
+  go.disabled = false;
+}
+document.getElementById('ideasBack').addEventListener('click', backToForm);
+
+function showIdeas(list) {
+  ideaListEl.innerHTML = '';
+  list.forEach((idea) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'idea';
+    const t = document.createElement('b'); t.textContent = idea.title;
+    const p = document.createElement('span'); p.textContent = idea.pitch;
+    const m = document.createElement('em'); m.textContent = 'الحركة: ' + idea.motion;
+    b.appendChild(t); b.appendChild(p); b.appendChild(m);
+    b.addEventListener('click', () => startRender(idea.id));
+    ideaListEl.appendChild(b);
+  });
+  f.classList.add('hidden');
+  ideasEl.classList.remove('hidden');
+  ideasEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 f.addEventListener('submit', async (ev) => {
@@ -400,11 +437,34 @@ f.addEventListener('submit', async (ev) => {
   const auto = !photos.length;
   const chunks = auto ? autoScenes(scriptEl.value) : splitScript(scriptEl.value, photos.length);
   if (!chunks.some(c => c)) { showErr(auto ? 'اكتب نص الفيديو الأول (أو ضيف صور).' : 'اكتب نص الفيديو الأول.'); return; }
+  const pass = ownerPass();
+  if (!pass) { showErr('محتاج كود الدخول الأول.'); return; }
   const fd = new FormData(f);
+  pending = { auto, chunks, fd, pass };
+  go.disabled = true;
+  go.textContent = 'بفكر في أفكار…';
+  let list = FALLBACK_IDEAS;
+  try {
+    const r = await fetch(WORKER_URL + '/ideas', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-owner-key': pass },
+      body: JSON.stringify({ script: scriptEl.value, brand: fd.get('brand') }),
+    });
+    if (r.status === 401) { go.disabled = false; go.textContent = 'اقترح عليا أفكار للإعلان'; showErr('كود الدخول غلط.'); return; }
+    const data = await r.json().catch(() => ({}));
+    if (r.ok && Array.isArray(data.ideas) && data.ideas.length) list = data.ideas;
+  } catch (e) {}
+  go.textContent = 'اقترح عليا أفكار للإعلان';
+  showIdeas(list);
+});
+
+async function startRender(ideaId) {
+  const { auto, chunks, fd, pass } = pending;
   const payload = {
     brand: fd.get('brand'), phone: fd.get('phone'), cta: fd.get('cta'),
     tagline: fd.get('tagline'),
     style, voice: fd.get('voice'), music: fd.get('music'),
+    idea: ideaId,
     scenes: chunks,
     photos: photos.map(p => ({ mime: p.mime, b64: p.b64 })),
   };
@@ -412,14 +472,13 @@ f.addEventListener('submit', async (ev) => {
     ? 'مفيش صور، فهنعمل صورة لكل مشهد من النص. الفيديو ممكن ياخد لحد ٨ دقايق. سيب الصفحة مفتوحة وهيظهر هنا لما يخلص.'
     : 'الفيديو بياخد من دقيقة لتلاتة. سيب الصفحة مفتوحة وهيظهر هنا لما يخلص.';
 
+  ideasEl.classList.add('hidden');
+  f.classList.remove('hidden');
   go.disabled = true;
   note.classList.add('hidden');
   result.classList.add('hidden');
   progress.classList.remove('hidden');
   setStep('sent', ['sent']);
-
-  const pass = ownerPass();
-  if (!pass) { progress.classList.add('hidden'); go.disabled = false; note.classList.remove('hidden'); showErr('محتاج كود الدخول الأول.'); return; }
 
   let id;
   try {
@@ -435,58 +494,61 @@ f.addEventListener('submit', async (ev) => {
     progress.classList.add('hidden');
     go.disabled = false;
     note.classList.remove('hidden');
-    showErr('مش قادر أبعت الطلب دلوقتي (' + e.message + '). جرب تاني، أو استخدم اللينك اللي تحت.');
+    showErr('مش قادر أبعت الطلب دلوقتي (' + e.message + '). جرب تاني بعد شوية.');
     return;
   }
 
   setStep('queued', ['sent', 'queued']);
   const started = Date.now();
-  const mp4 = PAGES + '/renders/' + id + '.mp4';
+  let busy = false;
 
   const timer = setInterval(async () => {
-    const secs = Math.round((Date.now() - started) / 1000);
-    elapsedEl.textContent = 'مستنيين ' + secs + ' ثانية…';
-    if (secs > 90) setStep('rendering', ['sent', 'queued', 'rendering']);
-    const ok = await headOk(mp4);
-    if (ok) {
-      clearInterval(timer);
-      setStep('done', ['sent', 'queued', 'rendering', 'done']);
-      elapsedEl.textContent = 'خلص في ' + secs + ' ثانية';
-      const v = document.getElementById('vid');
-      v.src = mp4;
-      const dl = document.getElementById('dl');
-      dl.href = mp4;
-      dl.setAttribute('download', 'ad-' + id + '.mp4');
-      result.classList.remove('hidden');
-      progress.classList.add('hidden');
-      result.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      go.disabled = false;
-      return;
-    }
-    if (secs > 2400) {
-      clearInterval(timer);
-      elapsedEl.textContent = '';
-      showErr('الطلب واخد وقت أطول من المتوقع. جرّب تحدّث الصفحة بعد شوية أو ابعت تاني.');
-      go.disabled = false;
-    }
+    if (busy) return;
+    busy = true;
+    try {
+      const secs = Math.round((Date.now() - started) / 1000);
+      elapsedEl.textContent = 'مستنيين ' + secs + ' ثانية…';
+      if (secs > 90) setStep('rendering', ['sent', 'queued', 'rendering']);
+      let ready = false;
+      try {
+        const jr = await fetch(WORKER_URL + '/job/' + id, { headers: { 'x-owner-key': pass }, cache: 'no-store' });
+        if (jr.ok) ready = !!(await jr.json()).video;
+      } catch (e) {}
+      if (ready) {
+        const vr = await fetch(WORKER_URL + '/video/' + id, { headers: { 'x-owner-key': pass }, cache: 'no-store' });
+        if (vr.ok) {
+          clearInterval(timer);
+          const blob = await vr.blob();
+          const url = URL.createObjectURL(blob);
+          setStep('done', ['sent', 'queued', 'rendering', 'done']);
+          elapsedEl.textContent = 'خلص في ' + secs + ' ثانية';
+          const v = document.getElementById('vid');
+          v.src = url;
+          const dl = document.getElementById('dl');
+          dl.href = url;
+          dl.setAttribute('download', 'ad-' + id + '.mp4');
+          result.classList.remove('hidden');
+          progress.classList.add('hidden');
+          result.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          go.disabled = false;
+          return;
+        }
+      }
+      if (secs > 2400) {
+        clearInterval(timer);
+        elapsedEl.textContent = '';
+        showErr('الطلب واخد وقت أطول من المتوقع. جرّب تبعت تاني.');
+        go.disabled = false;
+      }
+    } finally { busy = false; }
   }, 5000);
-});
+}
 
 document.getElementById('again').addEventListener('click', () => {
   result.classList.add('hidden');
   progress.classList.add('hidden');
   note.classList.remove('hidden');
   f.scrollIntoView({ behavior: 'smooth', block: 'start' });
-});
-
-/* fallback link so the page still works if the relay is down */
-document.getElementById('ghlink').addEventListener('click', (e) => {
-  e.preventDefault();
-  const fd = new FormData(f);
-  const body = ['brand: ' + (fd.get('brand') || ''), 'style: ' + style, 'voice: ' + fd.get('voice')];
-  body.push('script: ' + (scriptEl.value || '').replace(/\n/g, ' '));
-  const title = 'إعلان: ' + (fd.get('brand') || '');
-  window.open(GH + '?title=' + encodeURIComponent(title) + '&body=' + encodeURIComponent(body.join('\n')), '_blank');
 });
 
 renderShots();

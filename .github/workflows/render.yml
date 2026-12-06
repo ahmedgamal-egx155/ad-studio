@@ -29,8 +29,6 @@ on:
         description: 'Whole video text (split across the photos)'
         required: false
         default: ''
-  issues:
-    types: [opened]
 
 concurrency:
   group: render-ad
@@ -38,11 +36,9 @@ concurrency:
 
 permissions:
   contents: write
-  issues: write
 
 jobs:
   render:
-    if: ${{ github.event_name != 'issues' || github.event.issue.user.login == github.repository_owner }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -54,7 +50,6 @@ jobs:
           RELAY_KEY: ${{ secrets.RELAY_KEY }}
         run: |
           echo "has_job=false" >> "$GITHUB_OUTPUT"
-          if [ "$EVENT_NAME" = "issues" ]; then echo "issue run"; echo "has_job=true" >> "$GITHUB_OUTPUT"; exit 0; fi
           if [ -z "$WORKER_URL" ]; then
             echo "no WORKER_URL"
             if [ "$EVENT_NAME" = "workflow_dispatch" ]; then echo "has_job=true" >> "$GITHUB_OUTPUT"; fi
@@ -106,9 +101,9 @@ jobs:
         with:
           node-version: '20'
       - name: Resolve request
+        id: resolve
         if: steps.poll.outputs.has_job == 'true'
         env:
-          BODY: ${{ github.event.issue.body }}
           INPUT_BRAND: ${{ inputs.brand }}
           INPUT_PHONE: ${{ inputs.phone }}
           INPUT_TAGLINE: ${{ inputs.tagline }}
@@ -191,15 +186,20 @@ jobs:
           scenes = (scenes + [''] * n)[:n]
           photos = (photos + [''] * n)[:n]
 
+          idea = str((job or {}).get('idea') or 'classic').lower()
+          if idea not in ('classic', 'full-bleed', 'big-type', 'offer-cards'):
+              idea = 'classic'
           out = {'brand': brand, 'phone': phone, 'tagline': tagline, 'cta': cta,
-                 'style': style, 'voice': voice, 'music': music,
+                 'style': style, 'voice': voice, 'music': music, 'idea': idea,
                  'scenes': scenes, 'photos': photos}
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as gof:
+              gof.write('engine=%s\n' % ('classic' if idea == 'classic' else 'pack'))
           open('resolved.json', 'w', encoding='utf-8').write(json.dumps(out, ensure_ascii=False, indent=1))
-          print('resolved: scenes=%d photos=%d style=%s voice=%s' % (len(scenes), len(photos), style, voice))
+          print('resolved: scenes=%d photos=%d style=%s voice=%s idea=%s' % (len(scenes), len(photos), style, voice, idea))
           PY
 
       - name: Write engine
-        if: steps.poll.outputs.has_job == 'true'
+        if: steps.poll.outputs.has_job == 'true' && steps.resolve.outputs.engine == 'classic'
         run: |
           cat > package.json <<'FILE_EOF'
           {
@@ -957,7 +957,7 @@ jobs:
           fi
           ls -la public/fonts
       - name: Install
-        if: steps.poll.outputs.has_job == 'true'
+        if: steps.poll.outputs.has_job == 'true' && steps.resolve.outputs.engine == 'classic'
         run: |
           npm install --no-audit --no-fund
           npx remotion browser ensure
@@ -1301,7 +1301,7 @@ jobs:
           ls -la v*.mp3 || true
 
       - name: Compose
-        if: steps.poll.outputs.has_job == 'true'
+        if: steps.poll.outputs.has_job == 'true' && steps.resolve.outputs.engine == 'classic'
         run: |
           python3 - <<'PY'
           import json
@@ -1318,17 +1318,75 @@ jobs:
           PY
 
       - name: Render
-        if: steps.poll.outputs.has_job == 'true'
+        if: steps.poll.outputs.has_job == 'true' && steps.resolve.outputs.engine == 'classic'
         run: npx remotion render src/index.ts Ad out.mp4 --props=props.json --codec=h264 --crf=22 --concurrency=2
       - name: Music
         if: steps.poll.outputs.has_job == 'true'
         run: |
+          MUSIC=$(python3 -c "import json;print(json.load(open('resolved.json')).get('music','on'))")
           if [ "$MUSIC" = "off" ]; then exit 0; fi
           ffmpeg -y -f lavfi -i "aevalsrc=0.10*sin(2*PI*196*t)+0.07*sin(2*PI*246.94*t)+0.06*sin(2*PI*293.66*t)+0.04*sin(2*PI*392*t):d=90:s=44100" -af "afade=t=in:st=0:d=1.2,volume=0.55" -c:a aac -b:a 128k bed.m4a || true
           ls -la bed.m4a || true
 
+      - name: Pack install
+        if: steps.poll.outputs.has_job == 'true' && steps.resolve.outputs.engine == 'pack'
+        working-directory: engine2
+        run: |
+          npm install --no-audit --no-fund
+          npx remotion browser ensure
+      - name: Pack render
+        if: steps.poll.outputs.has_job == 'true' && steps.resolve.outputs.engine == 'pack'
+        run: |
+          python3 - <<'PY'
+          import json, os, shutil, subprocess
+
+          res = json.load(open('resolved.json', encoding='utf-8'))
+          d = json.load(open('durations.json'))
+          pub = 'engine2/public'
+          for sub in ('img', 'voice', 'music'):
+              os.makedirs(os.path.join(pub, sub), exist_ok=True)
+          colours = {
+              'elegant': ('#E8B75A', '#0B0907'),
+              'energetic': ('#FFD400', '#0A0A0F'),
+              'realestate': ('#1F6F5C', '#10233A'),
+              'sale': ('#FF2D2D', '#17070A'),
+          }
+          accent, ink = colours.get(res['style'], colours['elegant'])
+          scenes = []
+          for i, text in enumerate(res['scenes']):
+              n = i + 1
+              shutil.copy('public/img/%d.jpg' % n, '%s/img/%d.jpg' % (pub, n))
+              shutil.copy('v%d.mp3' % n, '%s/voice/v%d.mp3' % (pub, n))
+              scenes.append({'photo': 'img/%d.jpg' % n, 'audio': 'voice/v%d.mp3' % n,
+                             'audioSeconds': d['durations'][i], 'caption': text or res['brand']})
+          props = {'fps': 24, 'brand': res['brand'], 'tagline': res['tagline'], 'phone': res['phone'],
+                   'services': '', 'location': '', 'accent': accent, 'ink': ink, 'scenes': scenes}
+          if res.get('music', 'on') != 'off':
+              r = subprocess.run(['ffmpeg', '-y', '-f', 'lavfi', '-i',
+                  'aevalsrc=0.10*sin(2*PI*196*t)+0.07*sin(2*PI*246.94*t)+0.06*sin(2*PI*293.66*t)+0.04*sin(2*PI*392*t):d=90:s=44100',
+                  '-af', 'afade=t=in:st=0:d=1.2,volume=0.55', pub + '/music/bed.wav'], capture_output=True)
+              if r.returncode == 0:
+                  props['music'] = 'music/bed.wav'
+                  props['musicVolume'] = 0.18
+          json.dump(props, open('engine2/props.json', 'w', encoding='utf-8'), ensure_ascii=False)
+          comp = res['idea']
+          print('pack render', comp, 'scenes', len(scenes), 'durations', d['durations'])
+          chrome = '/usr/bin/google-chrome'
+          cmd = ['npx', 'remotion', 'render', 'src/index.js', comp, '../out.mp4', '--props=props.json',
+                 '--codec=h264', '--crf=25', '--concurrency=2']
+          r = subprocess.run(cmd, cwd='engine2')
+          if r.returncode != 0 and os.path.exists(chrome):
+              print('retrying with the system Chrome')
+              r = subprocess.run(cmd + ['--browser-executable=' + chrome], cwd='engine2')
+          if r.returncode != 0:
+              raise SystemExit('pack render failed')
+          PY
+      - name: Pack finalize
+        if: steps.poll.outputs.has_job == 'true' && steps.resolve.outputs.engine == 'pack'
+        run: cp out.mp4 final.mp4 && ls -la final.mp4
+
       - name: Mux
-        if: steps.poll.outputs.has_job == 'true'
+        if: steps.poll.outputs.has_job == 'true' && steps.resolve.outputs.engine == 'classic'
         run: |
           python3 - <<'PY'
           import json, os, subprocess
@@ -1374,31 +1432,26 @@ jobs:
           else:
               subprocess.run(['cp', 'out.mp4', 'final.mp4'])
 
-          os.makedirs('renders', exist_ok=True)
-          name = os.environ.get('JOB_ID') or os.environ.get('GITHUB_RUN_NUMBER') or 'out'
-          subprocess.run(['cp', 'final.mp4', 'renders/%s.mp4' % name])
-          print('total seconds', round(total_secs, 2), 'renders', os.listdir('renders'))
+          print('total seconds', round(total_secs, 2))
           PY
-          ls -la renders
+          ls -la final.mp4
 
-      - name: Publish
+      - name: Upload to relay
         if: steps.poll.outputs.has_job == 'true'
-        run: |
-          git config user.name "ad-studio-bot"
-          git config user.email "actions@users.noreply.github.com"
-          git add -f renders || true
-          git commit -m "render ${JOB_ID:-$GITHUB_RUN_NUMBER}" || true
-          for i in 1 2 3; do
-            if git pull --rebase --autostash origin main && git push origin HEAD:main; then echo "pushed on try $i"; break; fi
-            sleep 3
-          done
-          git log --oneline -1
-      - name: Comment link
-        if: steps.poll.outputs.has_job == 'true' && github.event_name == 'issues'
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          WORKER_URL: ${{ vars.WORKER_URL }}
+          RELAY_KEY: ${{ secrets.RELAY_KEY }}
         run: |
-          gh issue comment "${{ github.event.issue.number }}" --body "الفيديو جاهز: https://ahmedgamal-egx155.github.io/ad-studio/renders/${JOB_ID:-$GITHUB_RUN_NUMBER}.mp4" || true
+          ls -la final.mp4
+          if [ -z "$JOB_ID" ]; then echo "manual run without a relay job: nothing is published"; exit 0; fi
+          OK=0
+          for i in 1 2 3 4; do
+            CODE=$(curl -s -o up.json -w '%{http_code}' -X POST -H "x-relay-key: $RELAY_KEY" -H 'Content-Type: video/mp4' --data-binary @final.mp4 "$WORKER_URL/result/$JOB_ID" || echo ERR)
+            echo "upload try $i: $CODE $(head -c 120 up.json 2>/dev/null)"
+            if [ "$CODE" = "200" ]; then OK=1; break; fi
+            sleep 5
+          done
+          [ "$OK" = "1" ]
       - name: Ack relay
         if: success() && steps.poll.outputs.has_job == 'true'
         env:

@@ -1,0 +1,23 @@
+{
+  "fps": 24,
+  "brand": "AUTO GARAGE",
+  "tagline": "رفاهية عربيتك مسؤوليتنا",
+  "phone": "010 64812018",
+  "services": "أفلام حماية · عزل حراري · تلميع · كماليات",
+  "location": "نجع حمادي",
+  "accent": "#FFC400",
+  "ink": "#0B0B0B",
+  "leadSeconds": 0.5,
+  "gapSeconds": 0.3,
+  "tailSeconds": 1.1,
+  "music": "music/a.wav",
+  "musicVolume": 0.17,
+  "scenes": [
+    {"photo": "img/a1.jpg", "audio": "voice2/v1.wav", "audioSeconds": 3.2, "caption": "رفاهية عربيتك مسؤوليتنا"},
+    {"photo": "img/a2.jpg", "audio": "voice2/v2.wav", "audioSeconds": 3.2, "caption": "أفلام حماية بضمان خمس سنين"},
+    {"photo": "img/a3.jpg", "audio": "voice2/v3.wav", "audioSeconds": 5.76, "caption": "عازل حراري 3M، بيعكس الحر، وجو العربية يبرد أسرع"},
+    {"photo": "img/a4.jpg", "audio": "voice2/v4.wav", "audioSeconds": 4.2, "caption": "تلميع وكماليات، كل حاجة لعربيتك"},
+    {"photo": "img/a5.jpg", "audio": "voice2/v5.wav", "audioSeconds": 2.48, "caption": "أوتو جراج في نجع حمادي"},
+    {"photo": "img/a6.jpg", "audio": "voice2/v6.wav", "audioSeconds": 2.88, "caption": "كلمنا دلوقتي، والرقم على الشاشة"}
+  ]
+}
