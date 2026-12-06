@@ -1154,7 +1154,11 @@ jobs:
                   if ok and normalize(raw, dest):
                       info.update({"source": "uploaded", "ok": True})
                   else:
-                      info.update({"source": "uploaded-broken", "ok": False})
+                      # the upload could not be read: use a brand card so the video still renders, and say so
+                      if placeholder(brand, style, raw) and normalize(raw, dest):
+                          info.update({"source": "uploaded-broken", "ok": False})
+                      else:
+                          info.update({"source": "uploaded-broken", "ok": False, "missing": True})
                   report.append(info)
                   continue
               if plan is None:
