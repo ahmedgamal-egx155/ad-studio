@@ -99,6 +99,12 @@ jobs:
             echo "has_job=true" >> "$GITHUB_OUTPUT"
           fi
 
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
       - name: Resolve request
         if: steps.poll.outputs.has_job == 'true'
         env:
