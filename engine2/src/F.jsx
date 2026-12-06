@@ -4,6 +4,7 @@ import {computeTimeline} from './lib/timing';
 import {asset, theme} from './lib/assets';
 import {Fonts, useFonts, Grain} from './shared';
 import {fitFor} from './lib/fit';
+import {Skin, TypeSkin} from './lib/motion';
 
 // Concept 3 - motion graphics. Numbered shapes draw themselves: a ring strokes on,
 // the number pops inside it, a connector line grows to the next step, dots fill.
@@ -55,7 +56,7 @@ const Step = ({scene, th, idx, total}) => {
       </div>
 
       <div style={{position: 'absolute', bottom: 300, left: 100, right: 100, direction: 'rtl', textAlign: 'center', fontFamily: 'KufiBlack', fontSize: cap.size, color: '#fff', lineHeight: 1.25, opacity: photo}}>
-        {cap.lines.map((ln, i) => <div key={i} style={{whiteSpace: 'nowrap'}}>{ln}</div>)}
+        <TypeSkin th={th} startF={4} index={idx}>{cap.lines.map((ln, i) => <div key={i} style={{whiteSpace: 'nowrap'}}>{ln}</div>)}</TypeSkin>
       </div>
 
       <div style={{position: 'absolute', bottom: 190, left: 0, right: 0, display: 'flex', justifyContent: 'center', gap: dotGap}}>
@@ -88,7 +89,9 @@ export const Steps = (props) => {
       <Fonts />
       {tl.items.map((scene, i) => (
         <Sequence key={i} from={Math.max(0, scene.startF - 8)} durationInFrames={scene.durF + 22} name={`step${i + 1}`}>
-          <Step scene={scene} th={th} idx={i} total={total} />
+          <Skin th={th} index={i} durF={scene.durF + 22}>
+            <Step scene={scene} th={th} idx={i} total={total} />
+          </Skin>
         </Sequence>
       ))}
       {tl.items.map((s, i) => (

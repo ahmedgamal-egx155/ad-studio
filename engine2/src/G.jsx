@@ -4,6 +4,7 @@ import {computeTimeline} from './lib/timing';
 import {asset, theme} from './lib/assets';
 import {Fonts, useFonts, Grain, Vignette} from './shared';
 import {fitFor} from './lib/fit';
+import {Skin, TypeSkin} from './lib/motion';
 
 // Concept 4 - layered parallax. Three planes move at three speeds: the backdrop
 // crawls, the mid band slides, the foreground card and type rush past.
@@ -37,7 +38,7 @@ const Layers = ({scene, th, idx}) => {
       <div style={{position: 'absolute', top: fgY + 52, right: 104, transform: `scale(${tagPop})`, fontFamily: 'KufiBlack', fontSize: 40, color: after ? th.ink : 'rgba(255,255,255,0.95)', background: after ? th.accent : 'rgba(0,0,0,0.55)', padding: '10px 28px', borderRadius: 16, whiteSpace: 'nowrap', border: after ? 'none' : '2px solid rgba(255,255,255,0.35)'}}>{after ? th.withLabel : th.withoutLabel}</div>
 
       <div style={{position: 'absolute', top: 900, left: 70, right: 70, direction: 'rtl', fontFamily: 'KufiBlack', fontSize: cap.size, color: '#fff', lineHeight: 1.24, textShadow: '0 10px 34px rgba(0,0,0,0.75)'}}>
-        {cap.lines.map((ln, i) => <div key={i} style={{whiteSpace: 'nowrap'}}>{ln}</div>)}
+        <TypeSkin th={th} startF={6} index={idx}>{cap.lines.map((ln, i) => <div key={i} style={{whiteSpace: 'nowrap'}}>{ln}</div>)}</TypeSkin>
       </div>
 
       <div style={{position: 'absolute', bottom: 120, left: 0, right: 0, textAlign: 'center', fontFamily: 'SansBold', fontSize: 24, letterSpacing: 8, color: 'rgba(255,255,255,0.8)'}}>{th.brand}</div>
@@ -55,7 +56,9 @@ export const Comparison = (props) => {
       <Fonts />
       {tl.items.map((scene, i) => (
         <Sequence key={i} from={Math.max(0, scene.startF - 8)} durationInFrames={scene.durF + 22} name={`layer${i}`}>
-          <Layers scene={scene} th={th} idx={i} />
+          <Skin th={th} index={i} durF={scene.durF + 22}>
+            <Layers scene={scene} th={th} idx={i} />
+          </Skin>
         </Sequence>
       ))}
       {tl.items.map((s, i) => (

@@ -107,6 +107,40 @@ caption, chip) must never be drawn twice while two scenes are on screen.
 - `question-answer`, `steps`, `customer-voice`, `countdown`: every persistent element already sits
   at a fixed position across scenes, so their crossfades are dissolves rather than collisions.
 
+## Style and colour (two independent props)
+
+```json
+{ "style": "dynamic", "color": "red" }
+```
+
+No demo content: `brand`, `tagline`, `phone`, `services`, `location` default to empty and the
+compositions draw nothing where they are empty. Only the sample jobs in `jobs/` carry the garage
+strings. In `customer-voice` the reply bubble is not drawn when there is no `replyText`, tagline
+or phone.
+
+### `style` (motion, `src/lib/motion.js`). Default `dynamic`. Unknown id falls back to the default.
+
+| id | name | what moves differently |
+| --- | --- | --- |
+| `rwish` | رويش | slow horizontal card flip (24 frames) on every scene change, type rises with blur and wide letter-spacing that settles, slow typing |
+| `dynamic` | ديناميكي | fast vertical flip (11 frames) with a shake and a white flash on the cut, type slams in from alternating sides with overshoot |
+| `fast` | حركة سريعة | hard cut with no dissolve, strobe flash, frame jitter, type appears instantly, countdown cuts every 4 frames instead of 8, fastest typing |
+| `calm` | هادي | plain crossfade with a slow push, no flash, no shake, type fades up |
+
+### `color` (palette, `src/lib/colors.js`). Default `gold`.
+
+| id | name | accent | ink |
+| --- | --- | --- | --- |
+| `red` | أحمر | #FF2D2D | #120000 |
+| `pink` | بمبي | #FF2E93 | #14000C |
+| `black` | أسود | #EDEDED | #000000 |
+| `blue` | أزرق | #2563FF | #000A22 |
+| `green` | أخضر | #00D26A | #00170C |
+| `gold` | ذهبي | #FFB300 | #1A1200 |
+
+A named `color` wins over raw `accent`/`ink`. Raw `accent`/`ink` apply only when no `color` is named
+(custom brand colour). With neither, `gold`. The two props are independent: any style with any colour.
+
 ## The three questions
 
 **1. Which concepts break on a long line, and what happens then?**

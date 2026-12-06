@@ -4,6 +4,7 @@ import {computeTimeline} from './lib/timing';
 import {asset, theme} from './lib/assets';
 import {Fonts, useFonts, Grain, Vignette} from './shared';
 import {fitFor} from './lib/fit';
+import {Skin, TypeSkin} from './lib/motion';
 
 // Concept 2 - question and answer, kinetic type.
 // Scenes alternate: even index is a question on a dark card, odd index is its answer
@@ -65,7 +66,7 @@ const Question = ({scene, th}) => {
     <AbsoluteFill style={{opacity: opOut, backgroundColor: th.ink}}>
       <AbsoluteFill style={{background: `radial-gradient(70% 50% at 50% 42%, ${th.accent}22 0%, rgba(0,0,0,0) 72%)`}} />
       <div style={{position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 84px'}}>
-        <Kinetic text={cap.text} lines={cap.lines} startF={2} size={cap.size} color="#fff" />
+        <TypeSkin th={th} startF={1} index={0}><Kinetic text={cap.text} lines={cap.lines} startF={2} size={cap.size} color="#fff" /></TypeSkin>
       </div>
       <div style={{position: 'absolute', bottom: 240 + drift, left: 0, right: 0, textAlign: 'center', fontFamily: 'KufiBlack', fontSize: 300, color: th.accent, transform: `scale(${mark}) rotate(${(1 - mark) * -20}deg)`, opacity: 0.18}}>؟</div>
     </AbsoluteFill>
@@ -83,7 +84,7 @@ const Answer = ({scene, th}) => {
     <AbsoluteFill style={{opacity: opOut, backgroundColor: th.accent}}>
       <AbsoluteFill style={{transform: `scale(${0.95 + bg * 0.05})`, backgroundColor: th.accent}} />
       <div style={{position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 76px'}}>
-        <Kinetic text={cap.text} lines={cap.lines} startF={2} size={cap.size} color={th.ink} />
+        <TypeSkin th={th} startF={1} index={1}><Kinetic text={cap.text} lines={cap.lines} startF={2} size={cap.size} color={th.ink} /></TypeSkin>
       </div>
     </AbsoluteFill>
   );
@@ -98,7 +99,9 @@ export const QuestionAnswer = (props) => {
       <Fonts />
       {tl.items.map((scene, i) => (
         <Sequence key={i} from={Math.max(0, scene.startF - 6)} durationInFrames={scene.durF + 24} name={`qa${i}`}>
-          {i % 2 === 0 ? <Question scene={scene} th={th} /> : <Answer scene={scene} th={th} />}
+          <Skin th={th} index={i} durF={scene.durF + 24}>
+            {i % 2 === 0 ? <Question scene={scene} th={th} /> : <Answer scene={scene} th={th} />}
+          </Skin>
         </Sequence>
       ))}
       {tl.items.map((s, i) => (

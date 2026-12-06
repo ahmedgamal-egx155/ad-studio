@@ -95,23 +95,25 @@
   <form id="f">
     <div class="card">
       <label>اسم البراند</label>
-      <input type="text" name="brand" value="قهوة النخبة" required />
+      <input type="text" name="brand" value="" />
       <div class="row">
-        <div><label>رقم التليفون</label><input type="text" name="phone" value="0100 123 4567" inputmode="tel" /></div>
+        <div><label>رقم التليفون</label><input type="text" name="phone" value="" inputmode="tel" /></div>
         <div><label>زر الطلب</label><input type="text" name="cta" value="اطلب دلوقتي" /></div>
       </div>
       <label>جملة تعريفية</label>
-      <input type="text" name="tagline" value="بن مختار يدويًا" />
+      <input type="text" name="tagline" value="" />
     </div>
 
     <div class="card">
-      <label>الستايل</label>
+      <label>الحركة</label>
       <div class="styles" id="styles">
-        <button type="button" class="style-btn on" data-v="elegant"><b>راقي</b><small>كافيهات ومطاعم</small></button>
-        <button type="button" class="style-btn" data-v="energetic"><b>حماسي</b><small>جيم وعروض</small></button>
-        <button type="button" class="style-btn" data-v="realestate"><b>عقاري</b><small>شقق ووحدات</small></button>
-        <button type="button" class="style-btn" data-v="sale"><b>خصومات</b><small>سيل</small></button>
+        <button type="button" class="style-btn" data-v="rwish"><b>رويش</b><small>قلب هادي وناعم</small></button>
+        <button type="button" class="style-btn on" data-v="dynamic"><b>ديناميكي</b><small>قلب سريع وهزّة</small></button>
+        <button type="button" class="style-btn" data-v="fast"><b>حركة سريعة</b><small>قطع حاد</small></button>
+        <button type="button" class="style-btn" data-v="calm"><b>هادي</b><small>تلاشي بسيط</small></button>
       </div>
+      <label style="margin-top:14px;display:block">اللون</label>
+      <div class="styles" id="colourRow"></div>
       <div class="row">
         <div>
           <label>الصوت</label>
@@ -132,14 +134,6 @@
           <select name="music"><option value="on">موسيقى خفيفة</option><option value="off">بدون</option></select>
         </div>
       </div>
-    </div>
-
-    <div class="card hidden" id="designCard">
-      <label>التصميم</label>
-      <div class="styles" id="themeRow"></div>
-      <label style="margin-top:14px;display:block">اللون</label>
-      <div class="styles" id="colourRow"></div>
-      <div class="note" style="text-align:right;margin-top:8px">الشكل واللون بيتغيروا من غير ما تغيّر الفكرة.</div>
     </div>
 
     <div class="card">
@@ -231,7 +225,7 @@ const countEl = document.getElementById('count');
 const planEl = document.getElementById('plan');
 const estEl = document.getElementById('est');
 const scriptEl = document.getElementById('script');
-let style = 'elegant';
+let style = 'dynamic';
 const photos = [];
 
 document.querySelectorAll('.style-btn').forEach(b => {
@@ -242,62 +236,31 @@ document.querySelectorAll('.style-btn').forEach(b => {
   });
 });
 
-/* ---------- design (theme) + colour ---------- */
-// Both rows are meant to come from the template builder's contract. Until that contract lands
-// this list is a placeholder and the card is removed from the page, so nothing ships on a guess.
-const SHOW_DESIGN_UI = false;
-const THEMES = [
-  { id: 'minimal', label: 'بسيط', hint: 'مساحات فاضية وخط كبير' },
-  { id: 'bold', label: 'جريء', hint: 'ألوان قوية وتكوين تقيل' },
-  { id: 'editorial', label: 'مجلات', hint: 'شغل مرتب شبه الطباعة' },
-];
+/* ---------- colour ---------- */
 const COLOURS = [
-  { id: 'gold', label: 'ذهبي', hex: '#E8B75A' },
-  { id: 'green', label: 'أخضر', hex: '#1F6F5C' },
   { id: 'red', label: 'أحمر', hex: '#FF2D2D' },
-  { id: 'blue', label: 'أزرق', hex: '#2E5BFF' },
-  { id: 'white', label: 'أبيض', hex: '#F4F1EC' },
+  { id: 'pink', label: 'بمبي', hex: '#FF2E93' },
+  { id: 'black', label: 'أسود', hex: '#EDEDED' },
+  { id: 'blue', label: 'أزرق', hex: '#2563FF' },
+  { id: 'green', label: 'أخضر', hex: '#00D26A' },
+  { id: 'gold', label: 'ذهبي', hex: '#FFB300' },
 ];
-let theme = THEMES[0].id;
-let accent = COLOURS[0].hex;
-
-function buildRow(el, list, current, onPick, swatch) {
-  el.innerHTML = '';
-  list.forEach((item) => {
+let colour = 'gold';
+(function colourUI() {
+  const row = document.getElementById('colourRow');
+  COLOURS.forEach((c) => {
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = 'pick-btn' + (item.id === current ? ' on' : '');
-    b.dataset.v = item.id;
-    if (swatch) {
-      const sw = document.createElement('span');
-      sw.className = 'sw';
-      sw.style.background = item.hex;
-      b.appendChild(sw);
-      b.appendChild(document.createTextNode(item.label));
-    } else {
-      const t = document.createElement('b');
-      t.textContent = item.label;
-      b.appendChild(t);
-      const h = document.createElement('small');
-      h.textContent = item.hint || '';
-      b.appendChild(h);
-    }
+    b.className = 'pick-btn' + (c.id === colour ? ' on' : '');
+    const sw = document.createElement('span');
+    sw.className = 'sw'; sw.style.background = c.hex;
+    b.appendChild(sw); b.appendChild(document.createTextNode(c.label));
     b.addEventListener('click', () => {
-      el.querySelectorAll('.pick-btn').forEach((x) => x.classList.remove('on'));
-      b.classList.add('on');
-      onPick(item);
+      row.querySelectorAll('.pick-btn').forEach((x) => x.classList.remove('on'));
+      b.classList.add('on'); colour = c.id;
     });
-    el.appendChild(b);
+    row.appendChild(b);
   });
-}
-
-(function designUI() {
-  const card = document.getElementById('designCard');
-  if (!card) return;
-  if (!SHOW_DESIGN_UI) { card.remove(); return; }
-  card.classList.remove('hidden');
-  buildRow(document.getElementById('themeRow'), THEMES, theme, (i) => { theme = i.id; }, false);
-  buildRow(document.getElementById('colourRow'), COLOURS, COLOURS[0].id, (i) => { accent = i.hex; }, true);
 })();
 
 /* ---------- photos ---------- */
@@ -649,7 +612,7 @@ async function startRender(ideaId, chunks, noPhotos, usedIdx) {
     brand: fd.get('brand'), phone: fd.get('phone'), cta: fd.get('cta'),
     tagline: fd.get('tagline'),
     style, voice: fd.get('voice'), music: fd.get('music'),
-    ...(SHOW_DESIGN_UI ? { theme, accent } : {}),
+    color: colour,
     idea: ideaId,
     scenes: chunks,
     photos: noPhotos ? [] : (usedIdx || photos.map((_, i) => i)).map(i => ({ mime: photos[i].mime, b64: photos[i].b64 })),

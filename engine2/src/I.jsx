@@ -4,12 +4,13 @@ import {computeTimeline} from './lib/timing';
 import {asset, theme} from './lib/assets';
 import {Fonts, useFonts, Grain} from './shared';
 import {fitFor} from './lib/fit';
+import {Skin, TypeSkin, beatFrames} from './lib/motion';
 
 // Concept 6 - fast cut rhythm. Everything lands on a beat: the picture hard-cuts
 // every few frames, a number ticks down, the price slot stays empty on purpose.
-const BEAT = 8; // frames per beat at 24fps ~ 180bpm
+// frames per beat: the cut rhythm is part of the style (see lib/motion.js)
 
-const Beat = ({scene, th, idx, beatIndex, totalBeats}) => {
+const Beat = ({scene, th, idx, beatIndex, totalBeats, BEAT}) => {
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
   const dur = scene.durF + 14;
@@ -39,7 +40,7 @@ const Beat = ({scene, th, idx, beatIndex, totalBeats}) => {
       </div>
 
       <div style={{position: 'absolute', bottom: 470, left: 70, right: 70, direction: 'rtl'}}>
-        <div style={{fontFamily: 'KufiBlack', fontSize: cap.size, color: '#fff', lineHeight: 1.22, textShadow: '0 8px 30px rgba(0,0,0,0.8)'}}>{cap.lines.map((ln, i) => <div key={i} style={{whiteSpace: 'nowrap'}}>{ln}</div>)}</div>
+        <div style={{fontFamily: 'KufiBlack', fontSize: cap.size, color: '#fff', lineHeight: 1.22, textShadow: '0 8px 30px rgba(0,0,0,0.8)'}}><TypeSkin th={th} startF={4} index={idx}>{cap.lines.map((ln, i) => <div key={i} style={{whiteSpace: 'nowrap'}}>{ln}</div>)}</TypeSkin></div>
       </div>
 
       <div style={{position: 'absolute', bottom: 300, left: 70, right: 70, height: 130, borderRadius: 20, border: `4px dashed ${th.accent}`, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 26, background: 'rgba(0,0,0,0.35)'}}>
@@ -60,13 +61,16 @@ export const Countdown = (props) => {
   useFonts();
   const th = theme(props);
   const tl = computeTimeline(props);
+  const BEAT = beatFrames(th);
   const totalBeats = Math.floor(tl.totalFrames / BEAT);
   return (
     <AbsoluteFill style={{backgroundColor: th.ink}}>
       <Fonts />
       {tl.items.map((scene, i) => (
         <Sequence key={i} from={Math.max(0, scene.startF - 6)} durationInFrames={scene.durF + 20} name={`beat${i}`}>
-          <Beat scene={scene} th={th} idx={i} beatIndex={Math.floor(scene.startF / BEAT)} totalBeats={totalBeats} />
+          <Skin th={th} index={i} durF={scene.durF + 20}>
+            <Beat scene={scene} th={th} idx={i} beatIndex={Math.floor(scene.startF / BEAT)} totalBeats={totalBeats} BEAT={BEAT} />
+          </Skin>
         </Sequence>
       ))}
       {tl.items.map((s, i) => (

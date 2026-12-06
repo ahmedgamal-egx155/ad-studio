@@ -4,6 +4,7 @@ import {computeTimeline} from './lib/timing';
 import {asset, theme} from './lib/assets';
 import {Fonts, useFonts, Grain, Vignette} from './shared';
 import {fitFor} from './lib/fit';
+import {Skin, TypeSkin, typeSpeed} from './lib/motion';
 
 // Concept 5 - typing. The line arrives as a written message: characters appear one
 // by one with a caret, the bubble springs in, then the garage answers underneath.
@@ -44,6 +45,8 @@ const Chat = ({scene, th, idx, isLast}) => {
   const reply = spring({frame: frame - Math.round(scene.durF * 0.55), fps, config: {damping: 14, stiffness: 160}});
   const typing = frame > Math.round(scene.durF * 0.35) && frame < Math.round(scene.durF * 0.55);
   const cap = fitFor('customer-voice:message', scene.caption);
+  // Nothing is drawn for a reply the job never supplied.
+  const replyLine = th.replyText || (isLast ? th.phone : th.tagline);
 
   return (
     <AbsoluteFill style={{opacity: opOut, backgroundColor: '#0E1113'}}>
@@ -59,7 +62,7 @@ const Chat = ({scene, th, idx, isLast}) => {
 
       <div style={{position: 'absolute', top: 870, right: 56, maxWidth: 830, width: 'fit-content', transform: `scale(${0.92 + bubble * 0.08})`, opacity: bubble, transformOrigin: 'top right'}}>
         <div style={{background: '#FFFFFF', borderRadius: '34px 10px 34px 34px', padding: '34px 38px', boxShadow: '0 20px 60px rgba(0,0,0,0.45)'}}>
-          <Typewriter text={cap.text} lines={cap.lines} startF={8} cps={24} size={cap.size} color="#111" />
+          <Typewriter text={cap.text} lines={cap.lines} startF={8} cps={typeSpeed(th)} size={cap.size} color="#111" />
         </div>
         <div style={{textAlign: 'right', fontFamily: 'KufiMed', fontSize: 24, color: 'rgba(255,255,255,0.5)', marginTop: 12, direction: 'rtl'}}>الآن</div>
       </div>
@@ -74,7 +77,11 @@ const Chat = ({scene, th, idx, isLast}) => {
 
       <div style={{position: 'absolute', top: 1250, left: 56, maxWidth: 830, width: 'fit-content', transform: `translateY(${(1 - reply) * 40}px)`, opacity: reply, transformOrigin: 'top left'}}>
         <div style={{background: th.accent, borderRadius: '10px 34px 34px 34px', padding: '30px 34px', boxShadow: '0 20px 60px rgba(0,0,0,0.45)'}}>
-          <div style={{direction: 'rtl', fontFamily: 'KufiBlack', fontSize: 40, color: th.ink, lineHeight: 1.35}}>{th.replyText || (isLast ? th.phone : th.tagline)}</div>
+          {replyLine ? (
+            <TypeSkin th={th} startF={Math.round(scene.durF * 0.55)} index={idx}>
+              <div style={{direction: 'rtl', fontFamily: 'KufiBlack', fontSize: 40, color: th.ink, lineHeight: 1.35}}>{replyLine}</div>
+            </TypeSkin>
+          ) : null}
         </div>
         <div style={{textAlign: 'right', fontFamily: 'KufiMed', fontSize: 24, color: 'rgba(255,255,255,0.55)', marginTop: 12}}>{th.brand} · الآن</div>
       </div>
@@ -94,7 +101,9 @@ export const CustomerVoice = (props) => {
       <Fonts />
       {tl.items.map((scene, i) => (
         <Sequence key={i} from={Math.max(0, scene.startF - 8)} durationInFrames={scene.durF + 22} name={`msg${i}`}>
-          <Chat scene={scene} th={th} idx={i} isLast={i === tl.items.length - 1} />
+          <Skin th={th} index={i} durF={scene.durF + 22}>
+            <Chat scene={scene} th={th} idx={i} isLast={i === tl.items.length - 1} />
+          </Skin>
         </Sequence>
       ))}
       {tl.items.map((s, i) => (

@@ -5,6 +5,7 @@ import {asset, theme} from './lib/assets';
 import {Fonts, useFonts, Words, Grain, Vignette} from './shared';
 import {fitFor} from './lib/fit';
 import {requireScenes} from './lib/guard';
+import {Skin, TypeSkin} from './lib/motion';
 
 // Concept 1 - before / after. The difference is the hero: one frame split in two,
 // the same car dull and grey on one side, done and lit on the other.
@@ -29,7 +30,7 @@ const Split = ({a, b, th, dur}) => {
       <div style={{position: 'absolute', top: 150, right: 60, fontFamily: 'KufiBlack', fontSize: 64, color: th.accent, opacity: reveal, transform: `translateX(${(1 - slide) * 60}px)`}}>{th.afterLabel}</div>
       <AbsoluteFill style={{background: 'linear-gradient(to top, rgba(0,0,0,0.9) 0%, rgba(0,0,0,0.1) 45%, rgba(0,0,0,0.5) 100%)'}} />
       <div style={{position: 'absolute', bottom: 210, left: 80, right: 80, direction: 'rtl'}}>
-        <Words text={cap.text} lines={cap.lines} startF={16} size={cap.size} />
+        <TypeSkin th={th} startF={12}><Words text={cap.text} lines={cap.lines} startF={16} size={cap.size} /></TypeSkin>
       </div>
       <Vignette strength={0.6} />
     </AbsoluteFill>
@@ -55,7 +56,7 @@ const AfterShot = ({scene, th, showChip = true}) => {
         </div>
       ) : null}
       <div style={{position: 'absolute', bottom: 210, left: 80, right: 80, direction: 'rtl'}}>
-        <Words text={cap.text} lines={cap.lines} startF={4} size={cap.size} />
+        <TypeSkin th={th} startF={2}><Words text={cap.text} lines={cap.lines} startF={4} size={cap.size} /></TypeSkin>
       </div>
       <Vignette strength={0.55} />
     </AbsoluteFill>
@@ -74,18 +75,24 @@ export const BeforeAfter = (props) => {
       <Fonts />
       {items.length > 1 ? (
         <Sequence from={0} durationInFrames={pairEnd} name="beforeafter">
-          <Split a={items[0]} b={items[1]} th={th} dur={pairEnd} />
+          <Skin th={th} index={0} durF={pairEnd}>
+            <Split a={items[0]} b={items[1]} th={th} dur={pairEnd} />
+          </Skin>
         </Sequence>
       ) : null}
       {/* One photo: no before/after split, the single photo plays full frame as the after shot. */}
       {items.length === 1 ? (
         <Sequence from={0} durationInFrames={tl.totalFrames} name="single">
-          <AfterShot scene={items[0]} th={th} showChip={false} />
+          <Skin th={th} index={0} durF={tl.totalFrames}>
+            <AfterShot scene={items[0]} th={th} showChip={false} />
+          </Skin>
         </Sequence>
       ) : null}
       {items.slice(2).map((scene, i) => (
         <Sequence key={i} from={Math.max(0, scene.startF - 6)} durationInFrames={scene.durF + 20} name={`after${i}`}>
-          <AfterShot scene={scene} th={th} />
+          <Skin th={th} index={i + 2} durF={scene.durF + 20}>
+            <AfterShot scene={scene} th={th} />
+          </Skin>
         </Sequence>
       ))}
       {items.map((s, i) => (

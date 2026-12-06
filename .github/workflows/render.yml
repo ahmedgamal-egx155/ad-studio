@@ -135,11 +135,13 @@ jobs:
               return os.environ.get('INPUT_' + key.upper(), default) or default
 
           if job:
-              brand = job.get('brand') or 'قهوة النخبة'
+              brand = job.get('brand') or ''
               phone = job.get('phone') or ''
               tagline = job.get('tagline') or ''
               cta = job.get('cta') or 'اطلب دلوقتي'
               style = (job.get('style') or 'elegant').lower()
+              motion = style
+              color = (job.get('color') or '').lower()
               voice = (job.get('voice') or 'salma').lower()
               music = (job.get('music') or 'on').lower()
               scenes = [str(s).strip() for s in (job.get('scenes') or []) if str(s).strip()]
@@ -180,6 +182,14 @@ jobs:
               urls = re.findall(r'https?://[^\s\)\]]+', body) if body else []
               photos = [u for u in urls if re.search(r'(\.jpg|\.jpeg|\.png|\.webp|user-attachments/assets)', u, re.I)]
 
+          try:
+              motion
+          except NameError:
+              motion, color = 'dynamic', 'gold'
+          if motion not in ('rwish', 'dynamic', 'fast', 'calm'):
+              motion = 'dynamic'
+          if color not in ('red', 'pink', 'black', 'blue', 'green', 'gold'):
+              color = 'gold'
           if style not in ('elegant', 'energetic', 'realestate', 'sale'):
               style = 'elegant'
           if voice not in ('salma', 'shakir', 'none') and not voice.startswith('gemini-'):
@@ -200,7 +210,7 @@ jobs:
               if not scenes:
                   scenes = [brand]
           out = {'brand': brand, 'phone': phone, 'tagline': tagline, 'cta': cta,
-                 'style': style, 'voice': voice, 'music': music, 'idea': idea,
+                 'style': style, 'motion': motion, 'color': color, 'voice': voice, 'music': music, 'idea': idea,
                  'scenes': scenes, 'photos': photos}
           with open(os.environ['GITHUB_OUTPUT'], 'a') as gof:
               gof.write('engine=%s\n' % ('classic' if idea == 'classic' else 'pack'))
@@ -1410,25 +1420,18 @@ jobs:
           pub = 'engine2/public'
           for sub in ('img', 'voice', 'music'):
               os.makedirs(os.path.join(pub, sub), exist_ok=True)
-          colours = {
-              'elegant': ('#E8B75A', '#0B0907'),
-              'energetic': ('#FFD400', '#0A0A0F'),
-              'realestate': ('#1F6F5C', '#10233A'),
-              'sale': ('#FF2D2D', '#17070A'),
-          }
-          accent, ink = colours.get(res['style'], colours['elegant'])
           uses_photos = comp != 'question-answer'
           scenes = []
           for i, text in enumerate(res['scenes']):
               n = i + 1
               shutil.copy('v%d.mp3' % n, '%s/voice/v%d.mp3' % (pub, n))
-              sc = {'audio': 'voice/v%d.mp3' % n, 'audioSeconds': d['durations'][i], 'caption': text or res['brand']}
+              sc = {'audio': 'voice/v%d.mp3' % n, 'audioSeconds': d['durations'][i], 'caption': text}
               if uses_photos:
                   shutil.copy('public/img/%d.jpg' % n, '%s/img/%d.jpg' % (pub, n))
                   sc['photo'] = 'img/%d.jpg' % n
               scenes.append(sc)
           props = {'fps': 24, 'brand': res['brand'], 'tagline': res['tagline'], 'phone': res['phone'],
-                   'services': '', 'location': '', 'accent': accent, 'ink': ink, 'music': '', 'scenes': scenes}
+                   'services': '', 'location': '', 'style': res['motion'], 'color': res['color'], 'music': '', 'scenes': scenes}
           if res.get('music', 'on') != 'off':
               r = subprocess.run(['ffmpeg', '-y', '-f', 'lavfi', '-i',
                   'aevalsrc=0.10*sin(2*PI*196*t)+0.07*sin(2*PI*246.94*t)+0.06*sin(2*PI*293.66*t)+0.04*sin(2*PI*392*t):d=90:s=44100',
