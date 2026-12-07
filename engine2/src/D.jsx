@@ -2,7 +2,7 @@ import React from 'react';
 import {AbsoluteFill, Audio, Sequence, useCurrentFrame, interpolate, spring, useVideoConfig, Img} from 'remotion';
 import {computeTimeline} from './lib/timing';
 import {asset, theme} from './lib/assets';
-import {Fonts, useFonts, Words, Grain, Vignette} from './shared';
+import {Fonts, useFonts, Words, Grain, Vignette, CtaPill} from './shared';
 import {fitFor} from './lib/fit';
 import {requireScenes} from './lib/guard';
 import {Skin, TypeSkin} from './lib/motion';
@@ -37,7 +37,7 @@ const Split = ({a, b, th, dur}) => {
   );
 };
 
-const AfterShot = ({scene, th, showChip = true}) => {
+const AfterShot = ({scene, th, showChip = true, isLast = false}) => {
   const frame = useCurrentFrame();
   const dur = scene.durF + 14;
   const opIn = interpolate(frame, [0, 7], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
@@ -58,6 +58,7 @@ const AfterShot = ({scene, th, showChip = true}) => {
       <div style={{position: 'absolute', bottom: 210, left: 80, right: 80, direction: 'rtl'}}>
         <TypeSkin th={th} startF={2}><Words text={cap.text} lines={cap.lines} startF={4} size={cap.size} /></TypeSkin>
       </div>
+      {isLast && th.cta ? <CtaPill th={th} bottom={90} size={44} /> : null}
       <Vignette strength={0.55} />
     </AbsoluteFill>
   );
@@ -84,14 +85,14 @@ export const BeforeAfter = (props) => {
       {items.length === 1 ? (
         <Sequence from={0} durationInFrames={tl.totalFrames} name="single">
           <Skin th={th} index={0} durF={tl.totalFrames}>
-            <AfterShot scene={items[0]} th={th} showChip={false} />
+            <AfterShot scene={items[0]} th={th} showChip={false} isLast />
           </Skin>
         </Sequence>
       ) : null}
       {items.slice(2).map((scene, i) => (
         <Sequence key={i} from={Math.max(0, scene.startF - 6)} durationInFrames={scene.durF + 20} name={`after${i}`}>
           <Skin th={th} index={i + 2} durF={scene.durF + 20}>
-            <AfterShot scene={scene} th={th} />
+            <AfterShot scene={scene} th={th} isLast={i === items.length - 3} />
           </Skin>
         </Sequence>
       ))}

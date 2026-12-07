@@ -1431,7 +1431,7 @@ jobs:
                   sc['photo'] = 'img/%d.jpg' % n
               scenes.append(sc)
           props = {'fps': 24, 'brand': res['brand'], 'tagline': res['tagline'], 'phone': res['phone'],
-                   'services': '', 'location': '', 'style': res['motion'], 'color': res['color'], 'music': '', 'scenes': scenes}
+                   'cta': res['cta'], 'services': '', 'location': '', 'style': res['motion'], 'color': res['color'], 'music': '', 'scenes': scenes}
           if res.get('music', 'on') != 'off':
               r = subprocess.run(['ffmpeg', '-y', '-f', 'lavfi', '-i',
                   'aevalsrc=0.10*sin(2*PI*196*t)+0.07*sin(2*PI*246.94*t)+0.06*sin(2*PI*293.66*t)+0.04*sin(2*PI*392*t):d=90:s=44100',

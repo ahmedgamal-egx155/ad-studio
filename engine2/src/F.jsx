@@ -2,13 +2,13 @@ import React from 'react';
 import {AbsoluteFill, Audio, Sequence, useCurrentFrame, interpolate, spring, useVideoConfig, Img} from 'remotion';
 import {computeTimeline} from './lib/timing';
 import {asset, theme} from './lib/assets';
-import {Fonts, useFonts, Grain} from './shared';
+import {Fonts, useFonts, Grain, CtaPill} from './shared';
 import {fitFor} from './lib/fit';
 import {Skin, TypeSkin} from './lib/motion';
 
 // Concept 3 - motion graphics. Numbered shapes draw themselves: a ring strokes on,
 // the number pops inside it, a connector line grows to the next step, dots fill.
-const Step = ({scene, th, idx, total}) => {
+const Step = ({scene, th, idx, total, isLast = false}) => {
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
   const ring = interpolate(frame, [2, 18], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
@@ -59,6 +59,7 @@ const Step = ({scene, th, idx, total}) => {
         <TypeSkin th={th} startF={4} index={idx}>{cap.lines.map((ln, i) => <div key={i} style={{whiteSpace: 'nowrap'}}>{ln}</div>)}</TypeSkin>
       </div>
 
+      {isLast && th.cta ? <CtaPill th={th} bottom={80} size={40} pad={'14px 42px'} /> : null}
       <div style={{position: 'absolute', bottom: 190, left: 0, right: 0, display: 'flex', justifyContent: 'center', gap: dotGap}}>
         {Array.from({length: total}).map((_, i) => (
           <div
@@ -90,7 +91,7 @@ export const Steps = (props) => {
       {tl.items.map((scene, i) => (
         <Sequence key={i} from={Math.max(0, scene.startF - 8)} durationInFrames={scene.durF + 22} name={`step${i + 1}`}>
           <Skin th={th} index={i} durF={scene.durF + 22}>
-            <Step scene={scene} th={th} idx={i} total={total} />
+            <Step scene={scene} th={th} idx={i} total={total} isLast={i === tl.items.length - 1} />
           </Skin>
         </Sequence>
       ))}

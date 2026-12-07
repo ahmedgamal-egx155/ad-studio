@@ -145,3 +145,22 @@ export const Rows = ({rows, startF, sizes, colors}) => {
     </div>
   );
 };
+
+// The call to action on the last scene. It is drawn only when the job carries a cta
+// string; an empty cta means no button at all, never a fallback word.
+// The pill sizes its own text down to fit one line, so nothing is truncated.
+export const CtaPill = ({th, bottom = 90, size = 44, font = 'KufiBlack', pad = '18px 46px', delay = 10, invert = false}) => {
+  const frame = useCurrentFrame();
+  const {fps} = useVideoConfig();
+  const text = String((th && th.cta) || '').trim();
+  if (!text) return null;
+  const s = spring({frame: frame - delay, fps, config: {damping: 18, stiffness: 150}});
+  const fs = Math.min(size, Math.max(26, Math.floor(780 / Math.max(1, text.length) / 0.62)));
+  const bg = invert ? th.ink : th.accent;
+  const fg = invert ? th.accent : th.ink;
+  return (
+    <div style={{position: 'absolute', bottom, left: 0, right: 0, display: 'flex', justifyContent: 'center', opacity: Math.min(1, s), transform: `translateY(${(1 - s) * 26}px) scale(${0.94 + 0.06 * s})`}}>
+      <div style={{maxWidth: 880, background: bg, color: fg, fontFamily: font, fontSize: fs, lineHeight: 1.12, padding: pad, borderRadius: 999, whiteSpace: 'nowrap', direction: 'rtl', boxShadow: `0 16px 44px ${th.accent}44`}}>{text}</div>
+    </div>
+  );
+};

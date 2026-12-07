@@ -2,7 +2,7 @@ import React from 'react';
 import {AbsoluteFill, Audio, Sequence, useCurrentFrame, interpolate, spring, useVideoConfig, Img} from 'remotion';
 import {computeTimeline} from './lib/timing';
 import {asset, theme} from './lib/assets';
-import {Fonts, useFonts, Grain} from './shared';
+import {Fonts, useFonts, Grain, CtaPill} from './shared';
 import {fitFor} from './lib/fit';
 import {Skin, TypeSkin, beatFrames} from './lib/motion';
 
@@ -10,7 +10,7 @@ import {Skin, TypeSkin, beatFrames} from './lib/motion';
 // every few frames, a number ticks down, the price slot stays empty on purpose.
 // frames per beat: the cut rhythm is part of the style (see lib/motion.js)
 
-const Beat = ({scene, th, idx, beatIndex, totalBeats, BEAT}) => {
+const Beat = ({scene, th, idx, beatIndex, totalBeats, BEAT, isLast = false}) => {
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
   const dur = scene.durF + 14;
@@ -48,6 +48,7 @@ const Beat = ({scene, th, idx, beatIndex, totalBeats, BEAT}) => {
         <div style={{fontFamily: 'KufiBlack', fontSize: 64, color: th.accent, letterSpacing: 8}}>— —</div>
       </div>
 
+      {isLast && th.cta ? <CtaPill th={th} bottom={170} size={38} pad={'14px 40px'} /> : null}
       <div style={{position: 'absolute', bottom: 120, left: 0, right: 0, display: 'flex', justifyContent: 'center', gap: 10}}>
         {Array.from({length: totalBeats}).map((_, i) => (
           <div key={i} style={{width: 16, height: 16, borderRadius: 8, background: i <= beat ? th.accent : 'rgba(255,255,255,0.2)'}} />
@@ -69,7 +70,7 @@ export const Countdown = (props) => {
       {tl.items.map((scene, i) => (
         <Sequence key={i} from={Math.max(0, scene.startF - 6)} durationInFrames={scene.durF + 20} name={`beat${i}`}>
           <Skin th={th} index={i} durF={scene.durF + 20}>
-            <Beat scene={scene} th={th} idx={i} beatIndex={Math.floor(scene.startF / BEAT)} totalBeats={totalBeats} BEAT={BEAT} />
+            <Beat scene={scene} th={th} idx={i} beatIndex={Math.floor(scene.startF / BEAT)} totalBeats={totalBeats} BEAT={BEAT} isLast={i === tl.items.length - 1} />
           </Skin>
         </Sequence>
       ))}

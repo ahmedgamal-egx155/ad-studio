@@ -2,7 +2,7 @@ import React from 'react';
 import {AbsoluteFill, Audio, Sequence, useCurrentFrame, interpolate, spring, useVideoConfig, Img} from 'remotion';
 import {computeTimeline} from './lib/timing';
 import {asset, theme} from './lib/assets';
-import {Fonts, useFonts, Grain, Vignette} from './shared';
+import {Fonts, useFonts, Grain, Vignette, CtaPill} from './shared';
 import {fitFor} from './lib/fit';
 import {Skin, TypeSkin} from './lib/motion';
 
@@ -73,7 +73,7 @@ const Question = ({scene, th}) => {
   );
 };
 
-const Answer = ({scene, th}) => {
+const Answer = ({scene, th, isLast = false}) => {
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
   const bg = spring({frame: frame - 2, fps, config: {damping: 200, stiffness: 120}});
@@ -86,6 +86,7 @@ const Answer = ({scene, th}) => {
       <div style={{position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 76px'}}>
         <TypeSkin th={th} startF={1} index={1}><Kinetic text={cap.text} lines={cap.lines} startF={2} size={cap.size} color={th.ink} /></TypeSkin>
       </div>
+      {isLast && th.cta ? <CtaPill th={th} bottom={150} size={46} invert /> : null}
     </AbsoluteFill>
   );
 };
@@ -100,7 +101,7 @@ export const QuestionAnswer = (props) => {
       {tl.items.map((scene, i) => (
         <Sequence key={i} from={Math.max(0, scene.startF - 6)} durationInFrames={scene.durF + 24} name={`qa${i}`}>
           <Skin th={th} index={i} durF={scene.durF + 24}>
-            {i % 2 === 0 ? <Question scene={scene} th={th} /> : <Answer scene={scene} th={th} />}
+            {i % 2 === 0 ? <Question scene={scene} th={th} /> : <Answer scene={scene} th={th} isLast={i === tl.items.length - 1} />}
           </Skin>
         </Sequence>
       ))}

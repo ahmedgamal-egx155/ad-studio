@@ -42,6 +42,7 @@ export const theme = (props) => {
     brand: p.brand || '',
     tagline: p.tagline || '',
     phone: p.phone || '',
+    cta: p.cta || '',
     services: p.services || '',
     location: p.location || '',
 

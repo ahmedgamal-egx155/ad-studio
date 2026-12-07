@@ -2,7 +2,7 @@ import React from 'react';
 import {AbsoluteFill, Audio, Sequence, useCurrentFrame, interpolate, spring, useVideoConfig, Img} from 'remotion';
 import {computeTimeline} from './lib/timing';
 import {asset, theme} from './lib/assets';
-import {Fonts, useFonts, Grain, Vignette} from './shared';
+import {Fonts, useFonts, Grain, Vignette, CtaPill} from './shared';
 import {fitFor} from './lib/fit';
 import {Skin, TypeSkin, typeSpeed} from './lib/motion';
 
@@ -86,6 +86,7 @@ const Chat = ({scene, th, idx, isLast}) => {
         <div style={{textAlign: 'right', fontFamily: 'KufiMed', fontSize: 24, color: 'rgba(255,255,255,0.55)', marginTop: 12}}>{th.brand} · الآن</div>
       </div>
 
+      {isLast && th.cta ? <CtaPill th={th} bottom={210} size={40} pad={'14px 42px'} /> : null}
       <div style={{position: 'absolute', bottom: 110, left: 0, right: 0, textAlign: 'center', fontFamily: 'SansBold', fontSize: 22, letterSpacing: 8, color: 'rgba(255,255,255,0.4)'}}>{th.brand}</div>
       <Vignette strength={0.5} />
     </AbsoluteFill>

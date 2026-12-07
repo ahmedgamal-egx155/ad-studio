@@ -2,13 +2,13 @@ import React from 'react';
 import {AbsoluteFill, Audio, Sequence, useCurrentFrame, interpolate, useVideoConfig, Img} from 'remotion';
 import {computeTimeline} from './lib/timing';
 import {asset, theme} from './lib/assets';
-import {Fonts, useFonts, Grain, Vignette} from './shared';
+import {Fonts, useFonts, Grain, Vignette, CtaPill} from './shared';
 import {fitFor} from './lib/fit';
 import {Skin, TypeSkin} from './lib/motion';
 
 // Concept 4 - layered parallax. Three planes move at three speeds: the backdrop
 // crawls, the mid band slides, the foreground card and type rush past.
-const Layers = ({scene, th, idx}) => {
+const Layers = ({scene, th, idx, isLast = false}) => {
   const frame = useCurrentFrame();
   const dur = scene.durF + 16;
   const opIn = interpolate(frame, [0, 8], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
@@ -41,6 +41,7 @@ const Layers = ({scene, th, idx}) => {
         <TypeSkin th={th} startF={6} index={idx}>{cap.lines.map((ln, i) => <div key={i} style={{whiteSpace: 'nowrap'}}>{ln}</div>)}</TypeSkin>
       </div>
 
+      {isLast && th.cta ? <CtaPill th={th} bottom={200} size={40} pad={'14px 42px'} /> : null}
       <div style={{position: 'absolute', bottom: 120, left: 0, right: 0, textAlign: 'center', fontFamily: 'SansBold', fontSize: 24, letterSpacing: 8, color: 'rgba(255,255,255,0.8)'}}>{th.brand}</div>
       <Vignette strength={0.55} />
     </AbsoluteFill>
@@ -57,7 +58,7 @@ export const Comparison = (props) => {
       {tl.items.map((scene, i) => (
         <Sequence key={i} from={Math.max(0, scene.startF - 8)} durationInFrames={scene.durF + 22} name={`layer${i}`}>
           <Skin th={th} index={i} durF={scene.durF + 22}>
-            <Layers scene={scene} th={th} idx={i} />
+            <Layers scene={scene} th={th} idx={i} isLast={i === tl.items.length - 1} />
           </Skin>
         </Sequence>
       ))}
