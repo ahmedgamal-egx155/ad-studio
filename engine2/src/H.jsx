@@ -4,7 +4,7 @@ import {computeTimeline} from './lib/timing';
 import {asset, theme} from './lib/assets';
 import {Fonts, useFonts, Grain, Vignette, CtaPill} from './shared';
 import {fitFor} from './lib/fit';
-import {Skin, TypeSkin, typeSpeed} from './lib/motion';
+import {Skin, TypeSkin, typeSpeed, hardCut} from './lib/motion';
 
 // Concept 5 - typing. The line arrives as a written message: characters appear one
 // by one with a caret, the bubble springs in, then the garage answers underneath.
@@ -40,7 +40,7 @@ const Chat = ({scene, th, idx, isLast}) => {
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
   const dur = scene.durF + 16;
-  const opOut = interpolate(frame, [dur - 10, dur], [1, 0], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
+  const opOut = hardCut(th) ? 1 : interpolate(frame, [dur - 10, dur], [1, 0], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
   const bubble = spring({frame: frame - 4, fps, config: {damping: 15, stiffness: 170}});
   const reply = spring({frame: frame - Math.round(scene.durF * 0.55), fps, config: {damping: 14, stiffness: 160}});
   const typing = frame > Math.round(scene.durF * 0.35) && frame < Math.round(scene.durF * 0.55);
@@ -65,8 +65,8 @@ const Chat = ({scene, th, idx, isLast}) => {
   // A phone number takes its entrance on the bubble instead of on the glyphs: the digits
   // never cross the bubble's own edge, so no digit is cut while the line arrives.
   const replyBubble = replyIsNumber
-    ? <TypeSkin th={th} startF={replyStart} index={idx}><div style={replyBox}>{replyBody}</div></TypeSkin>
-    : <div style={replyBox}><TypeSkin th={th} startF={replyStart} index={idx}>{replyBody}</TypeSkin></div>;
+    ? <TypeSkin th={th} startF={replyStart} index={idx} plain><div style={replyBox}>{replyBody}</div></TypeSkin>
+    : <div style={replyBox}><TypeSkin th={th} startF={replyStart} index={idx} plain>{replyBody}</TypeSkin></div>;
 
   return (
     <AbsoluteFill style={{opacity: opOut, backgroundColor: '#0E1113'}}>

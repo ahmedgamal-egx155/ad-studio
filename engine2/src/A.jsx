@@ -34,7 +34,7 @@ const Shot = ({scene, idx, th}) => {
 
       <div style={{position: 'absolute', top: 1080, left: 0, right: 0, padding: '0 84px', display: 'flex', flexDirection: 'column', alignItems: 'center'}}>
         <div style={{width: 132, height: 9, background: th.accent, transform: `scaleX(${barS})`, marginBottom: 30, borderRadius: 4}} />
-        <Words text={scene.caption} startF={4} size={big} />
+        <Words text={scene.caption} startF={4} size={big} th={th} />
       </div>
     </AbsoluteFill>
   );

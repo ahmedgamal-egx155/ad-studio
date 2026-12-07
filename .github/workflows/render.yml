@@ -186,8 +186,8 @@ jobs:
               motion
           except NameError:
               motion, color = 'dynamic', 'gold'
-          if motion not in ('rwish', 'dynamic', 'fast', 'calm'):
-              motion = 'dynamic'
+          if motion not in ('rwish', 'dynamic', 'fast', 'calm', 'zoom', 'cards', 'soft', 'words'):
+              motion = 'zoom'
           if color not in ('red', 'pink', 'black', 'blue', 'green', 'gold'):
               color = 'gold'
           if style not in ('elegant', 'energetic', 'realestate', 'sale'):

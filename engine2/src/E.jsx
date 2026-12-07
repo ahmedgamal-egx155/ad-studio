@@ -4,7 +4,7 @@ import {computeTimeline} from './lib/timing';
 import {asset, theme} from './lib/assets';
 import {Fonts, useFonts, Grain, Vignette, CtaPill} from './shared';
 import {fitFor} from './lib/fit';
-import {Skin, TypeSkin} from './lib/motion';
+import {Skin, TypeSkin, hardCut} from './lib/motion';
 
 // Concept 2 - question and answer, kinetic type.
 // Scenes alternate: even index is a question on a dark card, odd index is its answer
@@ -61,7 +61,7 @@ const Question = ({scene, th}) => {
   const cap = fitFor('question-answer:question', scene.caption);
   const drift = Math.sin(frame / 26) * 8;
   const dur = scene.durF + 18;
-  const opOut = interpolate(frame, [dur - 8, dur], [1, 0], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
+  const opOut = hardCut(th) ? 1 : interpolate(frame, [dur - 8, dur], [1, 0], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
   return (
     <AbsoluteFill style={{opacity: opOut, backgroundColor: th.ink}}>
       <AbsoluteFill style={{background: `radial-gradient(70% 50% at 50% 42%, ${th.accent}22 0%, rgba(0,0,0,0) 72%)`}} />
@@ -79,7 +79,7 @@ const Answer = ({scene, th, isLast = false}) => {
   const bg = spring({frame: frame - 2, fps, config: {damping: 200, stiffness: 120}});
   const cap = fitFor('question-answer:answer', scene.caption);
   const dur = scene.durF + 18;
-  const opOut = interpolate(frame, [dur - 8, dur], [1, 0], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
+  const opOut = hardCut(th) ? 1 : interpolate(frame, [dur - 8, dur], [1, 0], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
   return (
     <AbsoluteFill style={{opacity: opOut, backgroundColor: th.accent}}>
       <AbsoluteFill style={{transform: `scale(${0.95 + bg * 0.05})`, backgroundColor: th.accent}} />

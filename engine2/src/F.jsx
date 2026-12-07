@@ -4,7 +4,7 @@ import {computeTimeline} from './lib/timing';
 import {asset, theme} from './lib/assets';
 import {Fonts, useFonts, Grain, CtaPill} from './shared';
 import {fitFor} from './lib/fit';
-import {Skin, TypeSkin} from './lib/motion';
+import {Skin, TypeSkin, hardCut} from './lib/motion';
 
 // Concept 3 - motion graphics. Numbered shapes draw themselves: a ring strokes on,
 // the number pops inside it, a connector line grows to the next step, dots fill.
@@ -19,7 +19,7 @@ const Step = ({scene, th, idx, total, isLast = false}) => {
   const photo = spring({frame: frame - 6, fps, config: {damping: 18, stiffness: 120}});
   const line = interpolate(frame, [14, 34], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
   const dur = scene.durF + 16;
-  const opOut = interpolate(frame, [dur - 10, dur], [1, 0], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
+  const opOut = hardCut(th) ? 1 : interpolate(frame, [dur - 10, dur], [1, 0], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
   const R = 92;
   const C = 2 * Math.PI * R;
 

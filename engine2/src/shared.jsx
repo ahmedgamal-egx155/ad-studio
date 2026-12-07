@@ -1,5 +1,6 @@
 import React, {useEffect, useState} from 'react';
-import {AbsoluteFill, delayRender, continueRender, staticFile, useCurrentFrame, interpolate, spring, useVideoConfig} from 'remotion';
+import {AbsoluteFill, delayRender, continueRender, staticFile, useCurrentFrame, interpolate, spring, useVideoConfig, Easing} from 'remotion';
+import {useDesign} from './lib/motion';
 
 export const YELLOW = '#FFC400';
 export const BLACK = '#0B0B0B';
@@ -45,9 +46,12 @@ export const Vignette = ({strength = 0.85}) => (
   />
 );
 
-// word-by-word kinetic reveal
-export const Words = ({text, lines, startF, size = 78, color = '#fff', family = 'KufiBlack', stagger = 2.6, weight = 900, align = 'center', lineHeight = 1.32, shadow = true}) => {
+// Word-by-word reveal. The words are the same; the way they arrive is the design's.
+export const Words = ({text, lines, startF, size = 78, color = '#fff', family = 'KufiBlack', stagger, weight = 900, align = 'center', lineHeight = 1.32, shadow = true, th}) => {
   const frame = useCurrentFrame();
+  const d = useDesign(th);
+  const step = stagger != null ? stagger : d.typeStagger;
+  const masked = d.type === 'mask' || d.type === 'underline';
   const rows = Array.isArray(lines) && lines.length ? lines : [String(text || '')];
   let wordIndex = 0;
   return (
@@ -68,24 +72,24 @@ export const Words = ({text, lines, startF, size = 78, color = '#fff', family = 
     >
       {rows.map((row, ri) => (
         <div key={ri} style={{display: 'flex', gap: '0.26em', whiteSpace: 'nowrap', justifyContent: align === 'center' ? 'center' : 'flex-start'}}>
-      {row.split(' ').filter(Boolean).map((w) => {
-        const i = wordIndex++;
-        const f = frame - startF - i * stagger;
-        const p = interpolate(f, [0, 11], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
-        return (
-          <span
-            key={i}
-            style={{
-              display: 'inline-block',
-              opacity: p,
-              transform: `translateY(${(1 - p) * 46}px) scale(${0.92 + p * 0.08})`,
-              filter: `blur(${(1 - p) * 7}px)`,
-            }}
-          >
-            {w}
-          </span>
-        );
-      })}
+          {row.split(' ').filter(Boolean).map((w) => {
+            const i = wordIndex++;
+            const f = frame - startF - i * step;
+            const p = interpolate(f, [0, d.typeFrames], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.out(Easing.cubic)});
+            const inner = masked
+              ? {display: 'inline-block', transform: `translateY(${(1 - p) * 118}%)`}
+              : {
+                  display: 'inline-block',
+                  opacity: p,
+                  transform: `translateY(${(1 - p) * (d.type === 'lift' ? 42 : 12)}px)`,
+                  letterSpacing: d.type === 'fade' ? `${(1 - p) * 0.05}em` : undefined,
+                };
+            return (
+              <span key={i} style={{display: 'inline-block', overflow: masked ? 'hidden' : undefined, paddingBottom: masked ? '0.12em' : undefined, verticalAlign: 'bottom'}}>
+                <span style={inner}>{w}</span>
+              </span>
+            );
+          })}
         </div>
       ))}
     </div>
@@ -149,17 +153,27 @@ export const Rows = ({rows, startF, sizes, colors}) => {
 // The call to action on the last scene. It is drawn only when the job carries a cta
 // string; an empty cta means no button at all, never a fallback word.
 // The pill sizes its own text down to fit one line, so nothing is truncated.
+// It arrives the way the design arrives: punched, dropped, dissolved or lifted.
 export const CtaPill = ({th, bottom = 90, size = 44, font = 'KufiBlack', pad = '18px 46px', delay = 10, invert = false}) => {
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
+  const d = useDesign(th);
   const text = String((th && th.cta) || '').trim();
   if (!text) return null;
-  const s = spring({frame: frame - delay, fps, config: {damping: 18, stiffness: 150}});
+  const f = frame - delay;
+  const p = interpolate(f, [0, d.entry === 'snap' ? 7 : 15], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.out(Easing.cubic)});
+  const drop = d.entry === 'card' ? spring({frame: f, fps, config: {damping: 12, stiffness: 170}}) : null;
+  const opacity = drop != null ? Math.min(1, Math.max(0, drop * 1.5)) : p;
+  let transform;
+  if (d.entry === 'snap') transform = `scale(${1.34 - p * 0.34})`;
+  else if (d.entry === 'card') transform = `translateY(${(1 - drop) * -48}px)`;
+  else if (d.entry === 'dissolve') transform = `translateY(${(1 - p) * 20}px)`;
+  else transform = `translateY(${(1 - p) * 32}px)`;
   const fs = Math.min(size, Math.max(26, Math.floor(780 / Math.max(1, text.length) / 0.62)));
   const bg = invert ? th.ink : th.accent;
   const fg = invert ? th.accent : th.ink;
   return (
-    <div style={{position: 'absolute', bottom, left: 0, right: 0, display: 'flex', justifyContent: 'center', opacity: Math.min(1, s), transform: `translateY(${(1 - s) * 26}px) scale(${0.94 + 0.06 * s})`}}>
+    <div style={{position: 'absolute', bottom, left: 0, right: 0, display: 'flex', justifyContent: 'center', opacity, transform}}>
       <div style={{maxWidth: 880, background: bg, color: fg, fontFamily: font, fontSize: fs, lineHeight: 1.12, padding: pad, borderRadius: 999, whiteSpace: 'nowrap', direction: 'rtl', boxShadow: `0 16px 44px ${th.accent}44`}}>{text}</div>
     </div>
   );

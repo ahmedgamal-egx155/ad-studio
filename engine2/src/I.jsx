@@ -4,7 +4,7 @@ import {computeTimeline} from './lib/timing';
 import {asset, theme} from './lib/assets';
 import {Fonts, useFonts, Grain, CtaPill} from './shared';
 import {fitFor} from './lib/fit';
-import {Skin, TypeSkin, beatFrames} from './lib/motion';
+import {Skin, TypeSkin, beatFrames, hardCut} from './lib/motion';
 
 // Concept 6 - fast cut rhythm. Everything lands on a beat: the picture hard-cuts
 // every few frames, a number ticks down, the price slot stays empty on purpose.
@@ -14,7 +14,7 @@ const Beat = ({scene, th, idx, beatIndex, totalBeats, BEAT, isLast = false}) => 
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
   const dur = scene.durF + 14;
-  const opOut = interpolate(frame, [dur - 8, dur], [1, 0], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
+  const opOut = hardCut(th) ? 1 : interpolate(frame, [dur - 8, dur], [1, 0], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
   const beat = Math.floor(frame / BEAT);
   const inBeat = frame % BEAT;
   const punch = interpolate(inBeat, [0, 3], [1.06, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});

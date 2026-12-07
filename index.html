@@ -130,12 +130,12 @@
     </div>
 
     <div class="card">
-      <label>الحركة</label>
+      <label>التصميم</label>
       <div class="styles" id="styles">
-        <button type="button" class="style-btn" data-v="rwish"><b>رويش</b><small>قلب هادي وناعم</small></button>
-        <button type="button" class="style-btn on" data-v="dynamic"><b>ديناميكي</b><small>قلب سريع وهزّة</small></button>
-        <button type="button" class="style-btn" data-v="fast"><b>حركة سريعة</b><small>قطع حاد</small></button>
-        <button type="button" class="style-btn" data-v="calm"><b>هادي</b><small>تلاشي بسيط</small></button>
+        <button type="button" class="style-btn on" data-v="zoom"><b>زوم</b><small>قطع سريع واقتراب</small></button>
+        <button type="button" class="style-btn" data-v="cards"><b>بطاقات</b><small>كروت بتنزلق</small></button>
+        <button type="button" class="style-btn" data-v="soft"><b>ناعم</b><small>تلاشي وانزلاق</small></button>
+        <button type="button" class="style-btn" data-v="words"><b>حروف</b><small>الكلام هو الحركة</small></button>
       </div>
       <label style="margin-top:14px;display:block">اللون</label>
       <div class="styles" id="colourRow"></div>
@@ -251,7 +251,7 @@ const countEl = document.getElementById('count');
 const planEl = document.getElementById('plan');
 const estEl = document.getElementById('est');
 const scriptEl = document.getElementById('script');
-let style = 'dynamic';
+let style = 'zoom';
 const photos = [];
 
 document.querySelectorAll('.style-btn').forEach(b => {

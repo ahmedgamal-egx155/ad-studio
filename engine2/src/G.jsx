@@ -4,15 +4,15 @@ import {computeTimeline} from './lib/timing';
 import {asset, theme} from './lib/assets';
 import {Fonts, useFonts, Grain, Vignette, CtaPill} from './shared';
 import {fitFor} from './lib/fit';
-import {Skin, TypeSkin} from './lib/motion';
+import {Skin, TypeSkin, hardCut} from './lib/motion';
 
 // Concept 4 - layered parallax. Three planes move at three speeds: the backdrop
 // crawls, the mid band slides, the foreground card and type rush past.
 const Layers = ({scene, th, idx, isLast = false}) => {
   const frame = useCurrentFrame();
   const dur = scene.durF + 16;
-  const opIn = interpolate(frame, [0, 8], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
-  const opOut = interpolate(frame, [dur - 10, dur], [1, 0], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
+  const opIn = hardCut(th) ? 1 : interpolate(frame, [0, 8], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
+  const opOut = hardCut(th) ? 1 : interpolate(frame, [dur - 10, dur], [1, 0], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
   const bgY = -frame * 0.55;
   const midY = 260 - frame * 1.6;
   const fgY = 120 - frame * 2.9;

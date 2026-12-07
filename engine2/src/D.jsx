@@ -5,7 +5,7 @@ import {asset, theme} from './lib/assets';
 import {Fonts, useFonts, Words, Grain, Vignette, CtaPill} from './shared';
 import {fitFor} from './lib/fit';
 import {requireScenes} from './lib/guard';
-import {Skin, TypeSkin} from './lib/motion';
+import {Skin, TypeSkin, hardCut} from './lib/motion';
 
 // Concept 1 - before / after. The difference is the hero: one frame split in two,
 // the same car dull and grey on one side, done and lit on the other.
@@ -30,7 +30,7 @@ const Split = ({a, b, th, dur}) => {
       <div style={{position: 'absolute', top: 150, right: 60, fontFamily: 'KufiBlack', fontSize: 64, color: th.accent, opacity: reveal, transform: `translateX(${(1 - slide) * 60}px)`}}>{th.afterLabel}</div>
       <AbsoluteFill style={{background: 'linear-gradient(to top, rgba(0,0,0,0.9) 0%, rgba(0,0,0,0.1) 45%, rgba(0,0,0,0.5) 100%)'}} />
       <div style={{position: 'absolute', bottom: 210, left: 80, right: 80, direction: 'rtl'}}>
-        <TypeSkin th={th} startF={12}><Words text={cap.text} lines={cap.lines} startF={16} size={cap.size} /></TypeSkin>
+        <TypeSkin th={th} startF={12}><Words text={cap.text} lines={cap.lines} startF={16} size={cap.size} th={th} /></TypeSkin>
       </div>
       <Vignette strength={0.6} />
     </AbsoluteFill>
@@ -40,8 +40,8 @@ const Split = ({a, b, th, dur}) => {
 const AfterShot = ({scene, th, showChip = true, isLast = false}) => {
   const frame = useCurrentFrame();
   const dur = scene.durF + 14;
-  const opIn = interpolate(frame, [0, 7], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
-  const opOut = interpolate(frame, [dur - 9, dur], [1, 0], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
+  const opIn = hardCut(th) ? 1 : interpolate(frame, [0, 7], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
+  const opOut = hardCut(th) ? 1 : interpolate(frame, [dur - 9, dur], [1, 0], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
   const scale = interpolate(frame, [0, dur], [1.02, 1.12]);
   const cap = fitFor('before-after:after', scene.caption);
   return (
@@ -56,7 +56,7 @@ const AfterShot = ({scene, th, showChip = true, isLast = false}) => {
         </div>
       ) : null}
       <div style={{position: 'absolute', bottom: 210, left: 80, right: 80, direction: 'rtl'}}>
-        <TypeSkin th={th} startF={2}><Words text={cap.text} lines={cap.lines} startF={4} size={cap.size} /></TypeSkin>
+        <TypeSkin th={th} startF={2}><Words text={cap.text} lines={cap.lines} startF={4} size={cap.size} th={th} /></TypeSkin>
       </div>
       {isLast && th.cta ? <CtaPill th={th} bottom={90} size={44} /> : null}
       <Vignette strength={0.55} />
