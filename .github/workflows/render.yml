@@ -138,7 +138,7 @@ jobs:
               brand = job.get('brand') or ''
               phone = job.get('phone') or ''
               tagline = job.get('tagline') or ''
-              cta = job.get('cta') or 'اطلب دلوقتي'
+              cta = job.get('cta') or ''
               style = (job.get('style') or 'elegant').lower()
               motion = style
               color = (job.get('color') or '').lower()
@@ -166,7 +166,7 @@ jobs:
               brand = field('brand', 'قهوة النخبة') or 'قهوة النخبة'
               phone = field('phone', '')
               tagline = field('tagline', '')
-              cta = field('cta', 'اطلب دلوقتي') or 'اطلب دلوقتي'
+              cta = field('cta', '') or ''
               style = (field('style', 'elegant') or 'elegant').lower()
               voice = (field('voice', 'salma') or 'salma').lower()
               music = (field('music', 'on') or 'on').lower()
@@ -280,7 +280,7 @@ jobs:
             brand: 'قهوة النخبة',
             phone: '0100 123 4567',
             tagline: 'بن مختار يدويًا • تحميص طازج يوميًا',
-            cta: 'اطلب دلوقتي',
+            cta: '',
             style: 'elegant',
             scenes: [
               {photo: 'img/latte.jpg', text: 'إسبريسو مضبوط كل يوم', sub: 'من ٧ الصبح'},
@@ -920,7 +920,7 @@ jobs:
                       </>
                     ) : null}
                     <div style={{height: 34}} />
-                    <Cta text={p.cta || 'اطلب دلوقتي'} theme={theme} delay={26} solid={p.style !== 'realestate'} />
+                    {p.cta ? <Cta text={p.cta} theme={theme} delay={26} solid={p.style !== 'realestate'} /> : null}
                   </div>
                 </AbsoluteFill>
               </AbsoluteFill>
