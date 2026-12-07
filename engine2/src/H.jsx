@@ -47,6 +47,26 @@ const Chat = ({scene, th, idx, isLast}) => {
   const cap = fitFor('customer-voice:message', scene.caption);
   // Nothing is drawn for a reply the job never supplied.
   const replyLine = th.replyText || (isLast ? th.phone : th.tagline);
+  // A phone number is one unbreakable run of digits: keep it on one line and shrink it
+  // only if it is longer than the bubble can hold, so the bubble always fits the number.
+  const replyText = String(replyLine || '').trim();
+  const replyIsNumber = /^[0-9\u0660-\u0669+\-\s]+$/.test(replyText);
+  const replySize = replyIsNumber
+    ? Math.min(40, Math.max(24, Math.floor((830 - 68) / Math.max(1, replyText.length) / 0.66)))
+    : 40;
+  // A number gets an explicit width: it is one unbreakable run, and the bubble has to hold
+  // it with padding on both sides whatever its length.
+  const replyBoxW = replyIsNumber ? Math.min(830, 68 + Math.ceil(replyText.length * replySize * 0.6)) : null;
+  const replyStart = Math.round(scene.durF * 0.55);
+  const replyBox = {background: th.accent, borderRadius: '10px 34px 34px 34px', padding: '30px 34px', boxSizing: 'border-box', width: replyBoxW || undefined, boxShadow: '0 20px 60px rgba(0,0,0,0.45)'};
+  const replyBody = replyIsNumber
+    ? <div style={{width: 'max-content', margin: '0 auto', direction: 'ltr', unicodeBidi: 'isolate', fontFamily: 'KufiBlack', fontSize: replySize, color: th.ink, lineHeight: 1.35, whiteSpace: 'nowrap'}}>{replyText}</div>
+    : <div style={{direction: 'rtl', fontFamily: 'KufiBlack', fontSize: replySize, color: th.ink, lineHeight: 1.35}}>{replyLine}</div>;
+  // A phone number takes its entrance on the bubble instead of on the glyphs: the digits
+  // never cross the bubble's own edge, so no digit is cut while the line arrives.
+  const replyBubble = replyIsNumber
+    ? <TypeSkin th={th} startF={replyStart} index={idx}><div style={replyBox}>{replyBody}</div></TypeSkin>
+    : <div style={replyBox}><TypeSkin th={th} startF={replyStart} index={idx}>{replyBody}</TypeSkin></div>;
 
   return (
     <AbsoluteFill style={{opacity: opOut, backgroundColor: '#0E1113'}}>
@@ -75,15 +95,11 @@ const Chat = ({scene, th, idx, isLast}) => {
         </div>
       ) : null}
 
-      <div style={{position: 'absolute', top: 1250, left: 56, maxWidth: 830, width: 'fit-content', transform: `translateY(${(1 - reply) * 40}px)`, opacity: reply, transformOrigin: 'top left'}}>
-        <div style={{background: th.accent, borderRadius: '10px 34px 34px 34px', padding: '30px 34px', boxShadow: '0 20px 60px rgba(0,0,0,0.45)'}}>
-          {replyLine ? (
-            <TypeSkin th={th} startF={Math.round(scene.durF * 0.55)} index={idx}>
-              <div style={{direction: 'rtl', fontFamily: 'KufiBlack', fontSize: 40, color: th.ink, lineHeight: 1.35}}>{replyLine}</div>
-            </TypeSkin>
-          ) : null}
+      <div style={{position: 'absolute', top: 1250, left: 56, right: 56, display: 'flex', justifyContent: 'flex-start', transform: `translateY(${(1 - reply) * 40}px)`, opacity: reply, transformOrigin: 'top left'}}>
+        <div style={{display: 'flex', flexDirection: 'column', maxWidth: 830, minWidth: 0}}>
+          {replyLine ? replyBubble : null}
+          <div style={{textAlign: 'right', fontFamily: 'KufiMed', fontSize: 24, color: 'rgba(255,255,255,0.55)', marginTop: 12}}>الآن</div>
         </div>
-        <div style={{textAlign: 'right', fontFamily: 'KufiMed', fontSize: 24, color: 'rgba(255,255,255,0.55)', marginTop: 12}}>{th.brand} · الآن</div>
       </div>
 
       {isLast && th.cta ? <CtaPill th={th} bottom={210} size={40} pad={'14px 42px'} /> : null}
