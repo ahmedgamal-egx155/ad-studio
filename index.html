@@ -80,6 +80,22 @@
 .pick-btn .sw{display:block;width:22px;height:22px;border-radius:50%;margin:0 auto 6px;border:1px solid #00000055}
 .idea .use{display:block;margin-top:7px;font-size:12.5px;color:#cfc6b4;line-height:1.5}
 .idea .fit{font-weight:400;font-size:11.5px;color:#8b8375}
+.orders{display:flex;flex-direction:column;gap:9px}
+.order{background:#0e0e12;border:1px solid var(--line);border-radius:13px;padding:11px 12px}
+.order .top{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.order .nm{font-size:14px;font-weight:800}
+.order .tm{font-size:11.5px;color:var(--muted);margin-top:3px}
+.order .ln{font-size:12.5px;color:#cfc6b4;margin-top:6px;line-height:1.55}
+.chip{font-size:11.5px;font-weight:800;border-radius:999px;padding:3px 10px;border:1px solid var(--line);color:var(--muted);white-space:nowrap;flex:0 0 auto}
+.chip.wait{border-color:#4a3d22;color:var(--gold2)}
+.chip.ok{border-color:#255f3d;color:var(--ok)}
+.chip.bad{border-color:#6b2d26;color:#ff9a8b}
+.order .acts{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.mini{flex:1 1 120px;text-align:center;border:1px solid var(--line);background:#16161c;color:var(--gold2);border-radius:11px;padding:10px;font:inherit;font-weight:800;font-size:13px;text-decoration:none;cursor:pointer}
+.mini.ghost{color:#cfc9bb;background:#14141a}
+.mini:disabled{opacity:.5}
+.saved{font-size:11.5px;color:#7f7a70;text-align:right;margin-top:10px;line-height:1.7}
+.saved button{background:none;border:0;color:#8b8375;font:inherit;font-size:11.5px;text-decoration:underline;cursor:pointer;padding:0}
 </style>
 </head>
 <body>
@@ -91,6 +107,15 @@
       <div class="sub">حط صورك أو سيبها فاضية، اكتب الكلام مرة واحدة، وزر واحد يطلعلك الفيديو</div>
     </div>
   </header>
+
+  <div class="card hidden" id="ordersCard">
+    <div class="top" style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+      <label style="margin:0">طلباتي</label>
+      <button type="button" id="ordersRefresh" style="background:none;border:0;color:#b9a67f;font:inherit;font-size:12px;cursor:pointer;padding:0">تحديث الحالة</button>
+    </div>
+    <div class="note" style="text-align:right;margin:6px 0 10px">الطلب بيكمل لوحده على السيرفر. الفيديو بيتحفظ على موبايلك أول ما يجهز، فتقدر تنزّله في أي وقت.</div>
+    <div class="orders" id="ordersList"></div>
+  </div>
 
   <form id="f">
     <div class="card">
@@ -161,7 +186,8 @@
         <input id="pass" name="pass" type="password" autocomplete="current-password" inputmode="text" style="width:100%;padding:12px;border-radius:12px;border:1px solid #2a2a33;background:#0e0e12;color:#f3f1ec;font-size:16px;margin-top:6px" />
       </label>
       <button class="go" id="go" type="submit">اقترح عليا أفكار للإعلان</button>
-      <div class="note" id="note">الفيديو بياخد من دقيقة لتلاتة. سيب الصفحة مفتوحة وهيظهر هنا لما يخلص.</div>
+      <div class="note" id="note">الفيديو بياخد من دقيقة لتلاتة. تقدر تقفل الصفحة وتيجي بعدين، وتلاقيه في «طلباتي» فوق.</div>
+      <div class="saved" id="savedHint">كل اللي بتكتبه وبتختاره بيتحفظ لوحده على الموبايل. لو قفلت الصفحة أو رجعت تاني هتلاقيه زي ما هو.<br><button type="button" id="wipeDraft">امسح المحفوظ على الموبايل</button></div>
       <div class="err hidden" id="err"></div>
     </div>
   </form>
@@ -190,7 +216,7 @@
     <div class="err hidden" id="imgwarn"></div>
     <video id="vid" controls playsinline preload="metadata"></video>
     <a class="dl" id="dl" download>نزّل الفيديو على موبايلك</a>
-    <div class="note" style="text-align:right;margin-top:8px">الفيديو محفوظ ٢٤ ساعة بس وبعدها بيتمسح لوحده. نزّله على موبايلك دلوقتي.</div>
+    <div class="note" style="text-align:right;margin-top:8px">الفيديو اتحفظ على موبايلك كمان، فتقدر تنزّله في أي وقت من «طلباتي». نسخة السيرفر بتتشال بعد ٢٤ ساعة.</div>
     <button class="go" id="again" type="button" style="margin-top:12px">اعمل فيديو تاني</button>
   </div>
 
@@ -233,6 +259,7 @@ document.querySelectorAll('.style-btn').forEach(b => {
     document.querySelectorAll('.style-btn').forEach(x => x.classList.remove('on'));
     b.classList.add('on');
     style = b.dataset.v;
+    scheduleSave();
   });
 });
 
@@ -257,7 +284,7 @@ let colour = 'gold';
     b.appendChild(sw); b.appendChild(document.createTextNode(c.label));
     b.addEventListener('click', () => {
       row.querySelectorAll('.pick-btn').forEach((x) => x.classList.remove('on'));
-      b.classList.add('on'); colour = c.id;
+      b.classList.add('on'); colour = c.id; scheduleSave();
     });
     row.appendChild(b);
   });
@@ -305,7 +332,7 @@ function renderShots() {
     rm.className = 'rm';
     rm.textContent = '×';
     rm.setAttribute('aria-label', 'امسح الصورة');
-    rm.addEventListener('click', () => { photos.splice(i, 1); renderShots(); renderPlan(); });
+    rm.addEventListener('click', () => { photos.splice(i, 1); renderShots(); renderPlan(); scheduleSave(); });
     d.appendChild(img); d.appendChild(num); d.appendChild(rm);
     shotsEl.insertBefore(d, addTile);
   });
@@ -325,6 +352,7 @@ pick.addEventListener('change', async () => {
   }
   renderShots();
   renderPlan();
+  scheduleSave();
 });
 
 /* ---------- split the script across the photos ---------- */
@@ -423,7 +451,7 @@ function renderPlan() {
   estEl.textContent = 'المدة التقديرية للفيديو: حوالي ' + Math.round(total + 5.4) + ' ثانية (' + chunks.length + ' مشهد)' + (auto ? ' — والصور هتتعمل من النص.' : '.');
 }
 
-scriptEl.addEventListener('input', renderPlan);
+scriptEl.addEventListener('input', () => { renderPlan(); scheduleSave(); });
 
 /* ---------- progress ---------- */
 
@@ -622,8 +650,8 @@ async function startRender(ideaId, chunks, noPhotos, usedIdx) {
     photos: noPhotos ? [] : (usedIdx || photos.map((_, i) => i)).map(i => ({ mime: photos[i].mime, b64: photos[i].b64 })),
   };
   note.textContent = auto
-    ? 'مفيش صور، فهنعمل صورة لكل مشهد من النص. الفيديو ممكن ياخد لحد ٨ دقايق. سيب الصفحة مفتوحة وهيظهر هنا لما يخلص.'
-    : 'الفيديو بياخد من دقيقة لتلاتة. سيب الصفحة مفتوحة وهيظهر هنا لما يخلص.';
+    ? 'مفيش صور، فهنعمل صورة لكل مشهد من النص. الفيديو ممكن ياخد لحد ٨ دقايق. تقدر تقفل الصفحة، والطلب بيكمل لوحده وهتلاقيه في «طلباتي».'
+    : 'الفيديو بياخد من دقيقة لتلاتة. تقدر تقفل الصفحة، والطلب بيكمل لوحده وهتلاقيه في «طلباتي».';
 
   ideasEl.classList.add('hidden');
   f.classList.remove('hidden');
@@ -633,6 +661,9 @@ async function startRender(ideaId, chunks, noPhotos, usedIdx) {
   progress.classList.remove('hidden');
   setStep('sent', ['sent']);
 
+  const orderBase = { localId: newId(), at: Date.now(), idea: ideaId, title: ideaTitle(ideaId), line: (chunks && chunks[0]) || '', status: 'sending', error: '', video: null, videoName: '' };
+  await orderPut(orderBase);
+  renderOrders();
   let id;
   try {
     const r = await fetch(WORKER_URL + '/render', {
@@ -643,11 +674,15 @@ async function startRender(ideaId, chunks, noPhotos, usedIdx) {
     const data = await r.json().catch(() => ({}));
     if (!r.ok || !data.id) throw new Error(data.error || ('HTTP ' + r.status));
     id = data.id;
+    await orderPut(Object.assign({}, orderBase, { id: id, status: 'queued' }));
+    renderOrders();
   } catch (e) {
     progress.classList.add('hidden');
     go.disabled = false;
     note.classList.remove('hidden');
     showErr('مش قادر أبعت الطلب دلوقتي (' + e.message + '). جرب تاني بعد شوية.');
+    await orderPut(Object.assign({}, orderBase, { status: 'failed', error: 'مش قادر أبعت الطلب دلوقتي (' + e.message + ').' }));
+    renderOrders();
     return;
   }
 
@@ -665,13 +700,15 @@ async function startRender(ideaId, chunks, noPhotos, usedIdx) {
       let ready = false, imgs = null;
       try {
         const jr = await fetch(WORKER_URL + '/job/' + id, { headers: { 'x-owner-key': pass }, cache: 'no-store' });
-        if (jr.ok) { const jj = await jr.json(); ready = !!jj.video; imgs = jj.images; if (jj.status === 'failed') { clearInterval(timer); progress.classList.add('hidden'); note.classList.remove('hidden'); go.disabled = false; showErr('الفيديو معرفش يتعمل (مشكلة عندنا). جرّب تبعته تاني، أو غيّر الفكرة.'); return; } }
+        if (jr.ok) { const jj = await jr.json(); ready = !!jj.video; imgs = jj.images; if (jj.status === 'failed') { clearInterval(timer); progress.classList.add('hidden'); note.classList.remove('hidden'); go.disabled = false; showErr('الفيديو معرفش يتعمل (مشكلة عندنا). جرّب تبعته تاني، أو غيّر الفكرة.'); await orderPut(Object.assign({}, orderBase, { id: id, status: 'failed', error: 'الفيديو معرفش يتعمل. النص والصور لسه عندك، ابعت تاني أو غيّر الفكرة.' })); renderOrders(); return; } }
       } catch (e) {}
       if (ready) {
         const vr = await fetch(WORKER_URL + '/video/' + id, { headers: { 'x-owner-key': pass }, cache: 'no-store' });
         if (vr.ok) {
           clearInterval(timer);
           const blob = await vr.blob();
+          await orderPut(Object.assign({}, orderBase, { id: id, status: 'done', video: blob, videoName: 'ad-' + id + '.mp4', images: imgs || null }));
+          renderOrders();
           const url = URL.createObjectURL(blob);
           setStep('done', ['sent', 'queued', 'rendering', 'done']);
           elapsedEl.textContent = 'خلص في ' + secs + ' ثانية';
@@ -709,6 +746,269 @@ document.getElementById('again').addEventListener('click', () => {
   note.classList.remove('hidden');
   f.scrollIntoView({ behavior: 'smooth', block: 'start' });
 });
+
+/* ---------- what stays on his phone ---------- */
+const DB_NAME = 'adstudio_local';
+const DB_VER = 1;
+let dbP = null;
+function db() {
+  if (dbP) return dbP;
+  dbP = new Promise((res, rej) => {
+    if (!('indexedDB' in window)) { rej(new Error('no idb')); return; }
+    const r = indexedDB.open(DB_NAME, DB_VER);
+    r.onupgradeneeded = () => {
+      const d = r.result;
+      if (!d.objectStoreNames.contains('kv')) d.createObjectStore('kv');
+      if (!d.objectStoreNames.contains('orders')) d.createObjectStore('orders', { keyPath: 'localId' });
+    };
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error || new Error('idb'));
+  });
+  return dbP;
+}
+function tx(store, mode, fn) {
+  return db().then((d) => new Promise((res, rej) => {
+    const t = d.transaction(store, mode);
+    const req = fn(t.objectStore(store));
+    t.oncomplete = () => res(req && ('result' in req) ? req.result : true);
+    t.onerror = () => rej(t.error);
+  }));
+}
+async function kvSet(k, v) { try { await tx('kv', 'readwrite', (o) => o.put(v, k)); return true; } catch (e) { return false; } }
+async function kvGet(k) { try { return await tx('kv', 'readonly', (o) => o.get(k)); } catch (e) { return null; } }
+async function orderPut(o) { try { await tx('orders', 'readwrite', (o2) => o2.put(o)); return true; } catch (e) { return false; } }
+async function orderDel(id) { try { await tx('orders', 'readwrite', (o) => o.delete(id)); return true; } catch (e) { return false; } }
+async function ordersAll() { try { return (await tx('orders', 'readonly', (o) => o.getAll())) || []; } catch (e) { return []; } }
+function newId() { return (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : 'o' + Date.now() + Math.random().toString(16).slice(2); }
+
+const ordersCard = document.getElementById('ordersCard');
+const ordersList = document.getElementById('ordersList');
+const savedHint = document.getElementById('savedHint');
+const savedHintText = savedHint ? savedHint.innerHTML : '';
+const IDEA_TITLES = { 'before-after': 'قبل وبعد', 'question-answer': 'سؤال وجواب', 'steps': 'خطوات', 'comparison': 'مقارنة', 'customer-voice': 'محادثة عميل', 'countdown': 'عدّاد' };
+function ideaTitle(id) { return IDEA_TITLES[id] || 'إعلان'; }
+
+/* ---------- autosave: text, choices and photos ---------- */
+let saveTimer = 0;
+function collectDraft() {
+  return {
+    v: 1, at: Date.now(),
+    brand: f.elements.brand ? f.elements.brand.value : '',
+    phone: f.elements.phone ? f.elements.phone.value : '',
+    cta: f.elements.cta ? f.elements.cta.value : '',
+    tagline: f.elements.tagline ? f.elements.tagline.value : '',
+    voice: f.elements.voice ? f.elements.voice.value : '',
+    music: f.elements.music ? f.elements.music.value : '',
+    script: scriptEl.value, style: style, colour: colour,
+  };
+}
+async function saveDraft() {
+  clearTimeout(saveTimer);
+  await kvSet('draft', collectDraft());
+  await kvSet('photos', photos.map((p) => ({ mime: p.mime, b64: p.b64, thumb: p.thumb })));
+}
+function scheduleSave() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(saveDraft, 600);
+}
+['brand', 'phone', 'cta', 'tagline'].forEach((n) => {
+  const el = f.elements[n];
+  if (el) el.addEventListener('input', scheduleSave);
+});
+['voice', 'music'].forEach((n) => {
+  const el = f.elements[n];
+  if (el) el.addEventListener('change', scheduleSave);
+});
+window.addEventListener('pagehide', () => { saveDraft(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveDraft(); });
+
+async function restoreDraft() {
+  const d = await kvGet('draft');
+  const ph = await kvGet('photos');
+  if (!d && !(ph && ph.length)) return false;
+  if (d) {
+    if (f.elements.brand) f.elements.brand.value = d.brand || '';
+    if (f.elements.phone) f.elements.phone.value = d.phone || '';
+    if (f.elements.cta) f.elements.cta.value = d.cta || '';
+    if (f.elements.tagline) f.elements.tagline.value = d.tagline || '';
+    if (f.elements.voice && d.voice) f.elements.voice.value = d.voice;
+    if (f.elements.music && d.music) f.elements.music.value = d.music;
+    if (typeof d.script === 'string') scriptEl.value = d.script;
+    if (d.style) {
+      style = d.style;
+      document.querySelectorAll('.style-btn').forEach((x) => x.classList.toggle('on', x.dataset.v === style));
+    }
+    if (d.colour) {
+      colour = d.colour;
+      const ids = COLOURS.map((c) => c.id);
+      document.querySelectorAll('#colourRow .pick-btn').forEach((x, i) => x.classList.toggle('on', ids[i] === colour));
+    }
+  }
+  if (Array.isArray(ph) && ph.length) {
+    photos.length = 0;
+    ph.forEach((p) => photos.push(p));
+  }
+  renderShots();
+  renderPlan();
+  return true;
+}
+
+/* ---------- the order queue ---------- */
+function when(ts) {
+  const d = new Date(ts);
+  const now = new Date();
+  const t = d.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+  if (d.toDateString() === now.toDateString()) return 'النهاردة ' + t;
+  const y = new Date(now.getTime() - 86400000);
+  if (d.toDateString() === y.toDateString()) return 'امبارح ' + t;
+  return d.toLocaleDateString('ar-EG', { day: 'numeric', month: 'numeric' }) + ' · ' + t;
+}
+const CHIP = { sending: 'بيتبعت', queued: 'في الطابور', rendering: 'بيترندر', done: 'جاهز', failed: 'فشل', expired: 'مش موجود' };
+function chipClass(st) { return st === 'done' ? 'ok' : (st === 'failed' || st === 'expired' ? 'bad' : 'wait'); }
+
+async function orderUrl(o) {
+  if (o.video) return URL.createObjectURL(o.video);
+  const pass = localStorage.getItem(PASS_STORE) || '';
+  if (!o.id || !pass) return '';
+  try {
+    const r = await fetch(WORKER_URL + '/video/' + o.id, { headers: { 'x-owner-key': pass }, cache: 'no-store' });
+    if (!r.ok) return '';
+    const blob = await r.blob();
+    await orderPut(Object.assign({}, o, { video: blob, videoName: o.videoName || ('ad-' + o.id + '.mp4'), status: 'done' }));
+    return URL.createObjectURL(blob);
+  } catch (e) { return ''; }
+}
+
+async function showOrder(o) {
+  const url = await orderUrl(o);
+  if (!url) { showErr('مش لاقي الفيديو ده على السيرفر. جرّب تحديث الحالة.'); return; }
+  const v = document.getElementById('vid');
+  v.src = url;
+  const dl = document.getElementById('dl');
+  dl.href = url;
+  dl.setAttribute('download', o.videoName || ('ad-' + o.id + '.mp4'));
+  result.classList.remove('hidden');
+  result.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+async function renderOrders() {
+  if (!ordersList) return;
+  const list = (await ordersAll()).sort((a, b) => (b.at || 0) - (a.at || 0));
+  ordersCard.classList.toggle('hidden', !list.length);
+  ordersList.innerHTML = '';
+  list.forEach((o) => {
+    const d = document.createElement('div'); d.className = 'order';
+    const top = document.createElement('div'); top.className = 'top';
+    const nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = o.title || 'إعلان';
+    const chip = document.createElement('span'); chip.className = 'chip ' + chipClass(o.status);
+    chip.textContent = CHIP[o.status] || o.status;
+    top.appendChild(nm); top.appendChild(chip);
+    const tm = document.createElement('div'); tm.className = 'tm'; tm.textContent = when(o.at || Date.now());
+    d.appendChild(top); d.appendChild(tm);
+    if (o.line) { const ln = document.createElement('div'); ln.className = 'ln'; ln.textContent = o.line; d.appendChild(ln); }
+    if (o.error) { const e = document.createElement('div'); e.className = 'err'; e.textContent = o.error; d.appendChild(e); }
+    const acts = document.createElement('div'); acts.className = 'acts';
+    if (o.status === 'done') {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'mini'; b.textContent = 'شوف الفيديو';
+      b.addEventListener('click', () => showOrder(o)); acts.appendChild(b);
+      const a = document.createElement('button'); a.type = 'button'; a.className = 'mini'; a.textContent = 'نزّل';
+      a.addEventListener('click', async () => {
+        const url = await orderUrl(o);
+        if (!url) { showErr('مش لاقي الفيديو ده على السيرفر. جرّب تحديث الحالة.'); return; }
+        const x = document.createElement('a'); x.href = url; x.download = o.videoName || ('ad-' + o.id + '.mp4');
+        document.body.appendChild(x); x.click(); x.remove();
+      });
+      acts.appendChild(a);
+    }
+    if (o.status === 'failed' || o.status === 'expired') {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'mini ghost'; b.textContent = 'رجّعني للفورم';
+      b.addEventListener('click', () => f.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+      acts.appendChild(b);
+    }
+    const del = document.createElement('button'); del.type = 'button'; del.className = 'mini ghost'; del.textContent = 'امسح الطلب';
+    del.addEventListener('click', async () => { await orderDel(o.localId); renderOrders(); });
+    acts.appendChild(del);
+    d.appendChild(acts);
+    ordersList.appendChild(d);
+  });
+}
+
+async function refreshOrders() {
+  const pass = localStorage.getItem(PASS_STORE) || '';
+  const list = await ordersAll();
+  for (const o of list) {
+    if (o.status === 'done' || o.status === 'failed' || o.status === 'expired') continue;
+    if (o.status === 'sending' && !o.id) {
+      await orderPut(Object.assign({}, o, { status: 'failed', error: 'الصفحة قفلت قبل ما الطلب يتسجل على السيرفر. النص والصور لسه عندك، ابعت تاني.' }));
+      continue;
+    }
+    if (!o.id || !pass) continue;
+    try {
+      const jr = await fetch(WORKER_URL + '/job/' + o.id, { headers: { 'x-owner-key': pass }, cache: 'no-store' });
+      if (jr.status === 404) {
+        await orderPut(Object.assign({}, o, o.video
+          ? { status: 'done' }
+          : { status: 'expired', error: 'الفيديو ده اتشال من السيرفر (بيتحفظ ٢٤ ساعة بس). النص والصور لسه عندك، ابعت تاني لو محتاجه.' }));
+        continue;
+      }
+      if (!jr.ok) continue;
+      const jj = await jr.json().catch(() => ({}));
+      if (jj.status === 'failed') {
+        await orderPut(Object.assign({}, o, { status: 'failed', error: 'الفيديو معرفش يتعمل. النص والصور لسه عندك، ابعت تاني أو غيّر الفكرة.' }));
+        continue;
+      }
+      if (jj.video) {
+        const vr = await fetch(WORKER_URL + '/video/' + o.id, { headers: { 'x-owner-key': pass }, cache: 'no-store' });
+        if (vr.ok) {
+          const blob = await vr.blob();
+          await orderPut(Object.assign({}, o, { status: 'done', video: blob, videoName: o.videoName || ('ad-' + o.id + '.mp4'), images: jj.images || null }));
+        }
+      } else {
+        const st = (jj.status === 'rendering' || jj.status === 'queued') ? jj.status : o.status;
+        await orderPut(Object.assign({}, o, { status: st }));
+      }
+    } catch (e) {}
+  }
+  renderOrders();
+}
+
+const ordersRefreshBtn = document.getElementById('ordersRefresh');
+if (ordersRefreshBtn) ordersRefreshBtn.addEventListener('click', async () => {
+  ordersRefreshBtn.disabled = true; ordersRefreshBtn.textContent = 'بيحدّث…';
+  await refreshOrders();
+  ordersRefreshBtn.disabled = false; ordersRefreshBtn.textContent = 'تحديث الحالة';
+});
+
+function wipeLocal() {
+  if (!confirm('هيمسح النص والصور المحفوظة على الموبايل. الطلبات القديمة مش هتتمسح.')) return;
+  kvSet('draft', null).then(() => kvSet('photos', [])).then(() => {
+    scriptEl.value = '';
+    if (f.elements.brand) f.elements.brand.value = '';
+    if (f.elements.phone) f.elements.phone.value = '';
+    if (f.elements.tagline) f.elements.tagline.value = '';
+    if (f.elements.cta) f.elements.cta.value = 'اطلب دلوقتي';
+    photos.length = 0;
+    renderShots(); renderPlan();
+    if (savedHint) savedHint.innerHTML = savedHintText;
+    bindWipe();
+  });
+}
+function bindWipe() {
+  const b = document.getElementById('wipeDraft') || document.getElementById('wipeDraft2');
+  if (b && !b.dataset.bound) { b.dataset.bound = '1'; b.addEventListener('click', wipeLocal); }
+}
+bindWipe();
+
+(async function boot() {
+  try {
+    const back = await restoreDraft();
+    if (back && savedHint) {
+      savedHint.innerHTML = 'رجّعتلك اللي كنت شغال عليه آخر مرة، وكل حاجة بتتحفظ لوحدها من هنا ورايح.<br><button type="button" id="wipeDraft2">امسح المحفوظ على الموبايل</button>';
+      bindWipe();
+    }
+  } catch (e) {}
+  await refreshOrders();
+})();
 
 renderShots();
 renderPlan();
