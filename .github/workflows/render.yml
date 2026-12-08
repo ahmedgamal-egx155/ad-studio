@@ -1327,13 +1327,19 @@ jobs:
           def edge_tts(text, out_path, edge_voice):
               if not text.strip():
                   return False
-              try:
-                  subprocess.run(['python3', '-m', 'edge_tts', '--voice', edge_voice, '--text', text, '--write-media', out_path],
-                                 capture_output=True, timeout=180)
-                  return dur(out_path) > 0.2
-              except Exception as e:
-                  print('edge fail', str(e)[:140])
-                  return False
+              # The read-aloud service drops connections at random; a dropped scene used to
+              # go through as silence. Three attempts before we call it failed.
+              for attempt in range(3):
+                  try:
+                      subprocess.run(['python3', '-m', 'edge_tts', '--voice', edge_voice, '--text', text, '--write-media', out_path],
+                                     capture_output=True, timeout=180)
+                      if dur(out_path) > 0.2:
+                          return True
+                      print('edge attempt %d gave no audio' % (attempt + 1))
+                  except Exception as e:
+                      print('edge fail', attempt + 1, str(e)[:140])
+                  time.sleep(2 + attempt * 2)
+              return False
 
           edge_voice = 'ar-EG-ShakirNeural' if voice == 'shakir' else 'ar-EG-SalmaNeural'
           use_gemini = voice.startswith('gemini-') and bool(os.environ.get('GEMINI_API_KEY'))
@@ -1359,7 +1365,7 @@ jobs:
                           silence('v%d.mp3' % (i + 1))
                           continue
                       if not edge_tts(t, 'v%d.mp3' % (i + 1), edge_voice):
-                          print('edge failed on scene', i + 1)
+                          print('EDGE SILENT SCENE', i + 1, '- three attempts, this scene has no voice')
 
           if voice == 'none':
               used = 'none'
