@@ -697,17 +697,17 @@ async function startRender(ideaId, chunks, noPhotos, usedIdx) {
       const secs = Math.round((Date.now() - started) / 1000);
       elapsedEl.textContent = 'مستنيين ' + secs + ' ثانية…';
       if (secs > 90) setStep('rendering', ['sent', 'queued', 'rendering']);
-      let ready = false, imgs = null;
+      let ready = false, imgs = null, vused = null, vfb = false;
       try {
         const jr = await fetch(WORKER_URL + '/job/' + id, { headers: { 'x-owner-key': pass }, cache: 'no-store' });
-        if (jr.ok) { const jj = await jr.json(); ready = !!jj.video; imgs = jj.images; if (jj.status === 'failed') { clearInterval(timer); progress.classList.add('hidden'); note.classList.remove('hidden'); go.disabled = false; showErr('الفيديو معرفش يتعمل (مشكلة عندنا). جرّب تبعته تاني، أو غيّر الفكرة.'); await orderPut(Object.assign({}, orderBase, { id: id, status: 'failed', error: 'الفيديو معرفش يتعمل. النص والصور لسه عندك، ابعت تاني أو غيّر الفكرة.' })); renderOrders(); return; } }
+        if (jr.ok) { const jj = await jr.json(); ready = !!jj.video; imgs = jj.images; vused = jj.voiceUsed || null; vfb = !!jj.voiceFallback; if (jj.status === 'failed') { clearInterval(timer); progress.classList.add('hidden'); note.classList.remove('hidden'); go.disabled = false; showErr('الفيديو معرفش يتعمل (مشكلة عندنا). جرّب تبعته تاني، أو غيّر الفكرة.'); await orderPut(Object.assign({}, orderBase, { id: id, status: 'failed', error: 'الفيديو معرفش يتعمل. النص والصور لسه عندك، ابعت تاني أو غيّر الفكرة.' })); renderOrders(); return; } }
       } catch (e) {}
       if (ready) {
         const vr = await fetch(WORKER_URL + '/video/' + id, { headers: { 'x-owner-key': pass }, cache: 'no-store' });
         if (vr.ok) {
           clearInterval(timer);
           const blob = await vr.blob();
-          await orderPut(Object.assign({}, orderBase, { id: id, status: 'done', video: blob, videoName: 'ad-' + id + '.mp4', images: imgs || null }));
+          await orderPut(Object.assign({}, orderBase, { id: id, status: 'done', video: blob, videoName: 'ad-' + id + '.mp4', images: imgs || null, voiceUsed: vused, voiceFallback: vfb }));
           renderOrders();
           const url = URL.createObjectURL(blob);
           setStep('done', ['sent', 'queued', 'rendering', 'done']);
@@ -891,6 +891,18 @@ async function showOrder(o) {
   result.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
+function voiceLabel(id) {
+  if (!id) return '';
+  const sel = f.querySelector('select[name=voice]');
+  const key = id.indexOf('edge-') === 0 ? id.slice(5) : id;
+  let label = key;
+  if (sel) {
+    const opt = [...sel.options].find((o) => o.value === key);
+    if (opt) label = opt.textContent.trim();
+  }
+  return id.indexOf('edge-') === 0 ? label + ' (Edge)' : label;
+}
+
 async function renderOrders() {
   if (!ordersList) return;
   const list = (await ordersAll()).sort((a, b) => (b.at || 0) - (a.at || 0));
@@ -906,6 +918,14 @@ async function renderOrders() {
     const tm = document.createElement('div'); tm.className = 'tm'; tm.textContent = when(o.at || Date.now());
     d.appendChild(top); d.appendChild(tm);
     if (o.line) { const ln = document.createElement('div'); ln.className = 'ln'; ln.textContent = o.line; d.appendChild(ln); }
+    if (o.status === 'done' && o.voiceUsed) {
+      const vs = document.createElement('div'); vs.className = 'ln';
+      vs.style.color = o.voiceFallback ? '#ffb4a8' : '#8b8375';
+      vs.textContent = o.voiceFallback
+        ? 'الصوت: ' + voiceLabel(o.voiceUsed) + ' — صوت Gemini ما اشتغلش في الفيديو ده'
+        : 'الصوت: ' + voiceLabel(o.voiceUsed);
+      d.appendChild(vs);
+    }
     if (o.error) { const e = document.createElement('div'); e.className = 'err'; e.textContent = o.error; d.appendChild(e); }
     const acts = document.createElement('div'); acts.className = 'acts';
     if (o.status === 'done') {
@@ -961,7 +981,7 @@ async function refreshOrders() {
         const vr = await fetch(WORKER_URL + '/video/' + o.id, { headers: { 'x-owner-key': pass }, cache: 'no-store' });
         if (vr.ok) {
           const blob = await vr.blob();
-          await orderPut(Object.assign({}, o, { status: 'done', video: blob, videoName: o.videoName || ('ad-' + o.id + '.mp4'), images: jj.images || null }));
+          await orderPut(Object.assign({}, o, { status: 'done', video: blob, videoName: o.videoName || ('ad-' + o.id + '.mp4'), images: jj.images || null, voiceUsed: jj.voiceUsed || o.voiceUsed || null, voiceFallback: jj.voiceFallback || o.voiceFallback || false }));
         }
       } else {
         const st = (jj.status === 'rendering' || jj.status === 'queued') ? jj.status : o.status;
