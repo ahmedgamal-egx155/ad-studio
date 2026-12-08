@@ -256,7 +256,7 @@ export default {
     }
 
     if (url.pathname === '/health') {
-      return json({ ok: true, gate: !!env.OWNER_PASSCODE, kv: !!env.JOBS, v: 4 }, 200, origin);
+      return json({ ok: true, gate: !!env.OWNER_PASSCODE, kv: !!env.JOBS, v: 5 }, 200, origin);
     }
 
     if (url.pathname === '/render') {
@@ -413,6 +413,8 @@ export default {
       const rep = String(request.headers.get('x-images') || '');
       const num = (k) => { const m = rep.match(new RegExp('(?:^|;)' + k + '=(\\d{1,3})')); return m ? parseInt(m[1], 10) : 0; };
       job.images = { uploaded: num('u'), generated: num('g'), fallback: num('f'), broken: num('b') };
+      job.voiceUsed = String(request.headers.get('x-voice') || '').slice(0, 40) || job.voiceUsed || null;
+      job.voiceFallback = String(request.headers.get('x-fallback') || '') === '1';
       await env.JOBS.put(`job:${id}`, JSON.stringify(job), { expirationTtl: JOB_TTL });
       return json({ ok: true, id, bytes: buf.byteLength }, 200, origin);
     }
@@ -488,7 +490,7 @@ export default {
       const raw = await env.JOBS.get(`job:${id}`);
       if (!raw) return json({ error: 'not found' }, 404, origin);
       const job = JSON.parse(raw);
-      return json({ id: job.id, status: job.status, created: job.created, scenes: (job.scenes || []).length, photos: job.photoCount || 0, video: !!job.video, images: job.images || null, error: job.error || '' }, 200, origin);
+      return json({ id: job.id, status: job.status, created: job.created, scenes: (job.scenes || []).length, photos: job.photoCount || 0, video: !!job.video, images: job.images || null, voiceUsed: job.voiceUsed || null, voiceFallback: !!job.voiceFallback, error: job.error || '' }, 200, origin);
     }
 
     if (url.pathname.startsWith('/photo/')) {
