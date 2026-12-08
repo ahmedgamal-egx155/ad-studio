@@ -27,18 +27,6 @@
   .style-btn b{display:block;font-size:14.5px;font-weight:800}
   .style-btn small{color:var(--muted);font-size:11px}
   .style-btn.on{border-color:var(--gold);background:linear-gradient(180deg,#2a2214,#1a150d);box-shadow:0 0 0 1px rgba(232,192,125,.25) inset}
-  .ideas-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
-  .idea-btn{position:relative;background:#0e0e12;border:1px solid var(--line);border-radius:12px;padding:13px 10px 12px;text-align:center;cursor:pointer;color:var(--text);font-family:inherit;font-size:13.5px;line-height:1.35}
-  .idea-btn b{display:block;font-size:15px;font-weight:800}
-  .idea-btn small{display:block;color:var(--muted);font-size:11px;margin-top:3px}
-  .idea-btn.on{border-color:var(--gold);background:linear-gradient(180deg,#2a2214,#1a150d);box-shadow:0 0 0 1px rgba(232,192,125,.25) inset}
-  .idea-btn.on::after{content:'\2713';position:absolute;top:5px;inset-inline-start:9px;font-size:12px;color:var(--gold)}
-  .idea-btn.off{opacity:.5;cursor:not-allowed}
-  .idea-pick{margin-top:11px;font-size:13px;color:#cfc6b4;line-height:1.65;text-align:right}
-  .idea-pick b{color:var(--text)}
-  .hear{display:block;width:100%;margin-top:8px;background:#1b1b22;border:1px solid var(--line);border-radius:11px;color:var(--text);font-family:inherit;font-size:13.5px;padding:10px 12px;cursor:pointer}
-  .hear:disabled{opacity:.6}
-  .hear-note{margin-top:6px;font-size:12px;color:#8b8375;line-height:1.6}
   .shots{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
   .shot{position:relative;border:1px dashed #3a3a44;border-radius:13px;height:104px;display:grid;place-items:center;overflow:hidden;background:#0e0e12;cursor:pointer;margin:0}
   .shot input{display:none}
@@ -165,8 +153,6 @@
             <option value="shakir">شاكر (Edge مجاني)</option>
             <option value="none">بدون صوت</option>
           </select>
-          <button type="button" class="hear" id="hearBtn">اسمع النص بالصوت ده</button>
-          <div class="hear-note" id="hearNote"></div>
         </div>
         <div>
           <label>الموسيقى</label>
@@ -208,10 +194,8 @@
 
   <div class="card hidden" id="ideas">
     <label style="margin-top:0">اختار فكرة الإعلان</label>
-    <div class="note" style="text-align:right;margin:0 0 10px">اضغط على الفكرة اللي عجبتك وهنعمل الفيديو بشكلها.</div>
-    <div id="ideaList" class="ideas-grid"></div>
-    <div class="idea-pick" id="ideaPick"></div>
-    <button class="go" id="ideasGo" type="button" disabled>اعمل الفيديو</button>
+    <div class="note" style="text-align:right;margin:0 0 10px">اختار الفكرة اللي عجبتك من الأزرار، وبعدها اضغط «اعمل الفيديو».</div>
+    <div id="ideaList"></div>
     <button class="go" id="ideasBack" type="button" style="margin-top:10px;background:#1b1b22;color:#f3f1ec">رجوع للنص</button>
   </div>
 
@@ -591,115 +575,42 @@ function checkIdeaPage(idea) {
 
 function showIdeas(list) {
   ideaListEl.innerHTML = '';
-  ideaListEl.className = 'ideas-grid';
   const base = list.slice();
   const fit = base.filter((i) => fitsText(i.id));
   const ordered = fit.concat(base.filter((i) => !fitsText(i.id)));
-  const pickEl = document.getElementById('ideaPick');
-  const goEl = document.getElementById('ideasGo');
-  const states = {};
-  let chosen = null;
-
-  function paint() {
-    Object.keys(states).forEach((id) => {
-      const b = states[id].btn;
-      b.classList.toggle('on', chosen === id);
-      b.setAttribute('aria-pressed', chosen === id ? 'true' : 'false');
-    });
-    pickEl.innerHTML = '';
-    const cur = chosen && states[chosen];
-    if (!cur) { pickEl.textContent = 'اختار فكرة من فوق.'; goEl.disabled = true; return; }
-    const line = document.createElement('div');
-    const t = document.createElement('b'); t.textContent = cur.idea.title + ': ';
-    const s = document.createElement('span'); s.textContent = cur.idea.pitch;
-    line.appendChild(t); line.appendChild(s); pickEl.appendChild(line);
-    if (cur.st.use) { const u = document.createElement('div'); u.textContent = cur.st.use; pickEl.appendChild(u); }
-    if (cur.st.warn) { const w = document.createElement('div'); w.style.color = '#e8c07d'; w.textContent = cur.st.warn; pickEl.appendChild(w); }
-    goEl.disabled = false;
-  }
-
   ordered.forEach((idea) => {
     const st = checkIdeaPage(idea);
+    st.fit = !st.block && fitsText(idea.id);
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = 'idea-btn' + (st.block ? ' off' : '');
-    b.dataset.id = idea.id;
+    b.className = 'idea' + (st.block ? ' off' : '');
+    const img = document.createElement('img');
+    img.className = 'th'; img.alt = ''; img.loading = 'lazy';
+    // where the banner crop sits inside the vertical frame, per concept
+    const bannerPos = { 'countdown': '50% 0%', 'steps': '50% 34%', 'comparison': '50% 44%' };
+    img.style.objectPosition = bannerPos[idea.id] || '50% 42%';
+    img.src = 'thumbs/' + idea.id + '.jpg';
+    img.onerror = () => { img.style.display = 'none'; };
+    const tx = document.createElement('div'); tx.className = 'tx';
     const t = document.createElement('b'); t.textContent = idea.title;
-    const s = document.createElement('small'); s.textContent = idea.short || 'فكرة إعلان';
-    b.appendChild(t); b.appendChild(s);
-    if (st.block) {
-      b.setAttribute('aria-disabled', 'true');
-      b.title = 'مش متاحة دلوقتي: ' + st.block;
-    } else {
-      b.addEventListener('click', () => { chosen = idea.id; paint(); });
-    }
-    states[idea.id] = { idea: idea, st: st, btn: b };
+    const p = document.createElement('span'); p.className = 'pitch'; p.textContent = idea.pitch;
+    const r = document.createElement('span'); r.className = 'req';
+    const n = idea.needs || {};
+    r.textContent = (idea.short || idea.note || '') + ' · لحد ' + n.hard + ' حرف';
+    if (st.fit) { const g = document.createElement('small'); g.className = 'fit'; g.textContent = ' · مناسبة لنصك'; t.appendChild(g); }
+    tx.appendChild(t); tx.appendChild(p); tx.appendChild(r);
+    if (st.use) { const u = document.createElement('span'); u.className = 'use'; u.textContent = st.use; tx.appendChild(u); }
+    if (st.block) { const w = document.createElement('span'); w.className = 'why'; w.textContent = 'مش متاحة دلوقتي: ' + st.block; tx.appendChild(w); }
+    else if (st.warn) { const w = document.createElement('span'); w.className = 'warn'; w.textContent = st.warn; tx.appendChild(w); }
+    b.appendChild(img); b.appendChild(tx);
+    if (st.block) b.setAttribute('aria-disabled', 'true');
+    b.addEventListener('click', () => { if (!st.block) startRender(idea.id, st.chunks, idea.needs && idea.needs.usesPhotos === false, spreadIdx(photos.length, usedCount(idea))); });
     ideaListEl.appendChild(b);
-    if (!chosen && !st.block) chosen = idea.id;
   });
-  paint();
-
-  goEl.onclick = () => {
-    const cur = chosen && states[chosen];
-    if (!cur) return;
-    startRender(cur.idea.id, cur.st.chunks, cur.idea.needs && cur.idea.needs.usesPhotos === false, spreadIdx(photos.length, usedCount(cur.idea)));
-  };
-
   f.classList.add('hidden');
   ideasEl.classList.remove('hidden');
   ideasEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
-
-const hearBtn = document.getElementById('hearBtn');
-const hearNote = document.getElementById('hearNote');
-let hearUrl = null;
-if (hearBtn) hearBtn.addEventListener('click', async () => {
-  const text = (scriptEl.value || '').trim();
-  const pass = ownerPass();
-  const voice = String(new FormData(f).get('voice') || '');
-  hearNote.textContent = '';
-  if (!text) { hearNote.textContent = 'اكتب النص الأول.'; return; }
-  if (!pass) { hearNote.textContent = 'محتاج كود الدخول الأول.'; return; }
-  if (voice.indexOf('gemini-') !== 0) { hearNote.textContent = 'المعاينة شغالة على أصوات Gemini بس. اختار صوت Gemini.'; return; }
-  hearBtn.disabled = true;
-  hearBtn.textContent = 'بجهز الصوت…';
-  try {
-    const r = await fetch(WORKER_URL + '/voice', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-owner-key': pass },
-      body: JSON.stringify({ text: text, voice: voice }),
-    });
-    if (!r.ok) {
-      const d = await r.json().catch(() => ({}));
-      let msg = 'مش عارف أعمل الصوت دلوقتي. جرّب تاني.';
-      if (d && d.error === 'limit') msg = 'وصلت لحد المعاينات النهاردة. جرّب بكرة.';
-      if (d && d.error === 'passcode') msg = 'كود الدخول غلط.';
-      if (d && d.error === 'voice_not_previewable') msg = 'الصوت ده مش بيتعمله معاينة. اختار صوت Gemini.';
-      hearNote.textContent = msg;
-      return;
-    }
-    const blob = await r.blob();
-    if (hearUrl) URL.revokeObjectURL(hearUrl);
-    hearUrl = URL.createObjectURL(blob);
-    let au = document.getElementById('hearAudio');
-    if (!au) {
-      au = document.createElement('audio');
-      au.id = 'hearAudio';
-      au.controls = true;
-      au.style.width = '100%';
-      au.style.marginTop = '8px';
-      hearBtn.parentNode.appendChild(au);
-    }
-    au.src = hearUrl;
-    hearNote.textContent = 'ده نفس الصوت اللي الفيديو هيطلع بيه.';
-    au.play().catch(() => {});
-  } catch (e) {
-    hearNote.textContent = 'حصلت مشكلة في الصوت. جرّب تاني.';
-  } finally {
-    hearBtn.disabled = false;
-    hearBtn.textContent = 'اسمع النص بالصوت ده';
-  }
-});
 
 f.addEventListener('submit', async (ev) => {
   ev.preventDefault();
