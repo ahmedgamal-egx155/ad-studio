@@ -254,7 +254,7 @@ async function edgeSpeech(text, voice) {
   if (!voiceName) return null;
   let gec;
   try { gec = await edgeGec(); } catch (e) { return null; }
-  const wsUrl = 'wss://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1?TrustedClientToken=' +
+  const wsUrl = 'https://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1?TrustedClientToken=' +
     EDGE_TOKEN + '&Sec-MS-GEC=' + gec + '&Sec-MS-GEC-Version=1-130.0.2849.68&ConnectionId=' +
     crypto.randomUUID().replace(/-/g, '');
   const ctl = new AbortController();
@@ -263,7 +263,7 @@ async function edgeSpeech(text, voice) {
   try {
     const r = await fetch(wsUrl, { headers: { Upgrade: 'websocket' }, signal: ctl.signal });
     ws = r.webSocket;
-    if (!ws) { clearTimeout(timer); return null; }
+    if (!ws) { clearTimeout(timer); return { err: 'no_ws', status: r.status }; }
     ws.accept();
     const chunks = [];
     const done = new Promise((resolve, reject) => {
@@ -291,7 +291,7 @@ async function edgeSpeech(text, voice) {
     const parts = await done;
     clearTimeout(timer);
     try { ws.close(); } catch (e) {}
-    if (!parts.length) return null;
+    if (!parts.length) return { err: 'no_audio' };
     let total = 0;
     for (const p of parts) total += p.length;
     const out = new Uint8Array(total);
@@ -301,7 +301,7 @@ async function edgeSpeech(text, voice) {
   } catch (e) {
     clearTimeout(timer);
     try { if (ws) ws.close(); } catch (e2) {}
-    return null;
+    return { err: 'throw', detail: String(e && e.message ? e.message : e).slice(0, 120) };
   }
 }
 
@@ -334,7 +334,7 @@ export default {
     }
 
     if (url.pathname === '/health') {
-      return json({ ok: true, gate: !!env.OWNER_PASSCODE, kv: !!env.JOBS, v: 6 }, 200, origin);
+      return json({ ok: true, gate: !!env.OWNER_PASSCODE, kv: !!env.JOBS, v: 7 }, 200, origin);
     }
 
     if (url.pathname === '/render') {
@@ -557,7 +557,7 @@ export default {
         });
       }
       const vaudio = vGemini ? await geminiSpeech(env, vtext, vvoice) : await edgeSpeech(vtext, vvoice);
-      if (!vaudio) return json({ error: 'tts_failed', voice: vvoice }, 502, origin);
+      if (!vaudio || vaudio.err) return json({ error: 'tts_failed', voice: vvoice, stage: (vaudio && vaudio.err) || 'none', detail: (vaudio && vaudio.detail) || '' }, 502, origin);
       await env.JOBS.put(vkey, vaudio, { expirationTtl: 3600 });
       return new Response(vaudio, {
         headers: { 'Content-Type': vtype, 'Content-Length': String(vaudio.byteLength), 'Cache-Control': 'no-store', ...cors(origin) },
