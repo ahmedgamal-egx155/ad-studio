@@ -660,7 +660,8 @@ if (hearBtn) hearBtn.addEventListener('click', async () => {
   hearNote.textContent = '';
   if (!text) { hearNote.textContent = 'اكتب النص الأول.'; return; }
   if (!pass) { hearNote.textContent = 'محتاج كود الدخول الأول.'; return; }
-  if (voice.indexOf('gemini-') !== 0) { hearNote.textContent = 'المعاينة شغالة على أصوات Gemini بس. اختار صوت Gemini.'; return; }
+  const previewable = ['gemini-kore','gemini-zephyr','gemini-charon','gemini-orus','gemini-fenrir','gemini-algieba','salma','shakir'];
+  if (!previewable.includes(voice)) { hearNote.textContent = 'الصوت ده مقفول (من غير كلام)، مفيش حاجة تتسمع.'; return; }
   hearBtn.disabled = true;
   hearBtn.textContent = 'بجهز الصوت…';
   try {
@@ -674,7 +675,8 @@ if (hearBtn) hearBtn.addEventListener('click', async () => {
       let msg = 'مش عارف أعمل الصوت دلوقتي. جرّب تاني.';
       if (d && d.error === 'limit') msg = 'وصلت لحد المعاينات النهاردة. جرّب بكرة.';
       if (d && d.error === 'passcode') msg = 'كود الدخول غلط.';
-      if (d && d.error === 'voice_not_previewable') msg = 'الصوت ده مش بيتعمله معاينة. اختار صوت Gemini.';
+      if (d && d.error === 'voice_not_previewable') msg = 'الصوت ده مش بيتعمله معاينة. اختار صوت تاني.';
+      if (d && d.error === 'tts_failed') msg = 'خدمة الصوت مردّتش دلوقتي. جرّب تاني بعد شوية.';
       hearNote.textContent = msg;
       return;
     }
