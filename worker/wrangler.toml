@@ -1,0 +1,11 @@
+# Workers Builds config for the ad-studio relay.
+# The Worker name here must match the Worker name in the Cloudflare dashboard exactly,
+# or the build fails. Secrets (RELAY_KEY, GEMINI_API_KEY, OWNER_PASSCODE) live as Worker
+# secrets and are never written here or in the repo.
+name = "ad-studio-relay"
+main = "worker.js"
+compatibility_date = "2024-11-01"
+
+[[kv_namespaces]]
+binding = "JOBS"
+id = "3a04e9c01e9a463b85e1aa5928ed9182"
