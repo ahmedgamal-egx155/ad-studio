@@ -227,6 +227,84 @@ async function geminiSpeech(env, text, voice) {
   return null;
 }
 
+// The two Edge voices the render uses when Gemini fails. The preview must speak the same
+// voice the video will use, so it speaks the same service: a WebSocket to the read-aloud
+// endpoint, a speech.config frame, the SSML frame, then binary frames carrying the mp3.
+// Same text, nothing added.
+const EDGE_TOKEN = '6A5AA1D4EAFF4E9FB37E23D68491D6F4';
+const EDGE_VOICES = { shakir: 'ar-EG-ShakirNeural', salma: 'ar-EG-SalmaNeural' };
+
+async function edgeGec() {
+  // Windows file-time ticks floored to the 5-minute window, hashed with the public token.
+  const ticks = BigInt(Math.floor(Date.now() / 1000) + 11644473600) * 10000000n;
+  const win = (ticks / 3000000000n) * 3000000000n;
+  const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(win) + EDGE_TOKEN));
+  return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('').toUpperCase();
+}
+
+function edgeSsml(text, voiceName, lang) {
+  const esc = String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+  return "<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='" + lang +
+    "'><voice name='" + voiceName + "'><prosody rate='0%' pitch='0Hz'>" + esc + '</prosody></voice></speak>';
+}
+
+async function edgeSpeech(text, voice) {
+  const voiceName = EDGE_VOICES[voice];
+  if (!voiceName) return null;
+  let gec;
+  try { gec = await edgeGec(); } catch (e) { return null; }
+  const wsUrl = 'wss://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1?TrustedClientToken=' +
+    EDGE_TOKEN + '&Sec-MS-GEC=' + gec + '&Sec-MS-GEC-Version=1-130.0.2849.68&ConnectionId=' +
+    crypto.randomUUID().replace(/-/g, '');
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 25000);
+  let ws = null;
+  try {
+    const r = await fetch(wsUrl, { headers: { Upgrade: 'websocket' }, signal: ctl.signal });
+    ws = r.webSocket;
+    if (!ws) { clearTimeout(timer); return null; }
+    ws.accept();
+    const chunks = [];
+    const done = new Promise((resolve, reject) => {
+      ws.addEventListener('message', (ev) => {
+        const d = ev.data;
+        if (typeof d === 'string') {
+          if (d.indexOf('Path:turn.end') !== -1) resolve(chunks);
+          return;
+        }
+        const buf = new Uint8Array(d);
+        if (buf.length < 2) return;
+        const hlen = (buf[0] << 8) | buf[1];
+        const header = new TextDecoder().decode(buf.subarray(2, 2 + hlen));
+        if (header.indexOf('Path:audio') === -1) return;
+        chunks.push(buf.slice(2 + hlen));
+      });
+      ws.addEventListener('close', () => resolve(chunks));
+      ws.addEventListener('error', () => reject(new Error('ws_error')));
+    });
+    const stamp = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
+    ws.send('X-Timestamp:' + stamp + '\r\nContent-Type:application/json; charset=utf-8\r\nPath:speech.config\r\n\r\n' +
+      '{"context":{"synthesis":{"audio":{"metadataoptions":{"sentenceBoundaryEnabled":"false","wordBoundaryEnabled":"false"},"outputFormat":"audio-24khz-48kbitrate-mono-mp3"}}}}');
+    ws.send('X-RequestId:' + crypto.randomUUID().replace(/-/g, '') + '\r\nContent-Type:application/ssml+xml\r\nX-Timestamp:' +
+      stamp + '\r\nPath:ssml\r\n\r\n' + edgeSsml(text, voiceName, 'ar-EG'));
+    const parts = await done;
+    clearTimeout(timer);
+    try { ws.close(); } catch (e) {}
+    if (!parts.length) return null;
+    let total = 0;
+    for (const p of parts) total += p.length;
+    const out = new Uint8Array(total);
+    let off = 0;
+    for (const p of parts) { out.set(p, off); off += p.length; }
+    return out;
+  } catch (e) {
+    clearTimeout(timer);
+    try { if (ws) ws.close(); } catch (e2) {}
+    return null;
+  }
+}
+
 async function listJobs(env) {
   const out = [];
   let cursor;
@@ -256,7 +334,7 @@ export default {
     }
 
     if (url.pathname === '/health') {
-      return json({ ok: true, gate: !!env.OWNER_PASSCODE, kv: !!env.JOBS, v: 5 }, 200, origin);
+      return json({ ok: true, gate: !!env.OWNER_PASSCODE, kv: !!env.JOBS, v: 6 }, 200, origin);
     }
 
     if (url.pathname === '/render') {
@@ -464,23 +542,25 @@ export default {
       const vtext = clean(vbody.text, 900);
       const vvoice = String(vbody.voice || 'gemini-kore').toLowerCase();
       if (!vtext) return json({ error: 'empty' }, 400, origin);
-      if (!vvoice.startsWith('gemini-')) return json({ error: 'voice_not_previewable' }, 400, origin);
+      const vGemini = vvoice.startsWith('gemini-');
+      if (!vGemini && !EDGE_VOICES[vvoice]) return json({ error: 'voice_not_previewable' }, 400, origin);
       const vip = request.headers.get('CF-Connecting-IP') || 'unknown';
       const vd = today();
       const vok = await bumpCounter(env, `rl:voice:ip:${vip}:${vd}`, VOICE_PER_IP_DAILY);
       if (!vok) return json({ error: 'limit' }, 429, origin);
       const vkey = 'voice:' + (await digest(vvoice + '|' + vtext));
+      const vtype = vGemini ? 'audio/wav' : 'audio/mpeg';
       const vhit = await env.JOBS.get(vkey, { type: 'arrayBuffer' });
       if (vhit) {
         return new Response(vhit, {
-          headers: { 'Content-Type': 'audio/wav', 'Content-Length': String(vhit.byteLength), 'Cache-Control': 'no-store', ...cors(origin) },
+          headers: { 'Content-Type': vtype, 'Content-Length': String(vhit.byteLength), 'Cache-Control': 'no-store', ...cors(origin) },
         });
       }
-      const vwav = await geminiSpeech(env, vtext, vvoice);
-      if (!vwav) return json({ error: 'tts_failed' }, 502, origin);
-      await env.JOBS.put(vkey, vwav, { expirationTtl: 3600 });
-      return new Response(vwav, {
-        headers: { 'Content-Type': 'audio/wav', 'Content-Length': String(vwav.byteLength), 'Cache-Control': 'no-store', ...cors(origin) },
+      const vaudio = vGemini ? await geminiSpeech(env, vtext, vvoice) : await edgeSpeech(vtext, vvoice);
+      if (!vaudio) return json({ error: 'tts_failed', voice: vvoice }, 502, origin);
+      await env.JOBS.put(vkey, vaudio, { expirationTtl: 3600 });
+      return new Response(vaudio, {
+        headers: { 'Content-Type': vtype, 'Content-Length': String(vaudio.byteLength), 'Cache-Control': 'no-store', ...cors(origin) },
       });
     }
 
