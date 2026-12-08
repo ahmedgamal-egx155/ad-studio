@@ -33,6 +33,7 @@ const JOB_TTL = 2 * 86400;       // a job that is never finished disappears afte
 const VIDEO_TTL = 24 * 3600;     // finished videos are kept 24 hours
 const MAX_VIDEO_BYTES = 24 * 1024 * 1024;
 const IDEAS_PER_IP_DAILY = 40;
+const VOICE_PER_IP_DAILY = 60;   // voice previews are cached: a listening session is not a render
 const IDEAS_GLOBAL_DAILY = 200;
 
 // every idea maps to a composition that exists in the render pipeline (see engine2/CONTRACTS.md)
@@ -168,6 +169,64 @@ async function geminiPitches(env, script, brand) {
 }
 
 
+// A voice preview: the same Gemini speech model the render uses, on the text the page
+// already holds. Nothing is added to the text. Cached per voice+text so a second listen
+// costs nothing and a retry is instant.
+function wavFromPcm(pcm, rate) {
+  const head = new ArrayBuffer(44);
+  const v = new DataView(head);
+  const str = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+  str(0, 'RIFF'); v.setUint32(4, 36 + pcm.length, true); str(8, 'WAVE'); str(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  str(36, 'data'); v.setUint32(40, pcm.length, true);
+  const out = new Uint8Array(44 + pcm.length);
+  out.set(new Uint8Array(head), 0);
+  out.set(pcm, 44);
+  return out;
+}
+
+async function digest(text) {
+  const buf = await crypto.subtle.digest('SHA-1', new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function geminiSpeech(env, text, voice) {
+  const name = voice.startsWith('gemini-') ? voice.slice(7) : 'Kore';
+  const models = ['gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts', 'gemini-2.5-flash-preview-tts'];
+  for (const m of models) {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 20000);
+    try {
+      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + m + ':generateContent?key=' + env.GEMINI_API_KEY, {
+        method: 'POST',
+        signal: ctl.signal,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text }] }],
+          generationConfig: {
+            responseModalities: ['AUDIO'],
+            speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: name } } },
+          },
+        }),
+      });
+      clearTimeout(t);
+      if (!r.ok) continue;
+      const j = await r.json();
+      const parts = (j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts) || [];
+      const data = parts.map((p) => (p.inlineData && p.inlineData.data) || '').find(Boolean);
+      if (!data) continue;
+      const bin = atob(data);
+      const pcm = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) pcm[i] = bin.charCodeAt(i);
+      return wavFromPcm(pcm, 24000);
+    } catch (e) {
+      clearTimeout(t);
+    }
+  }
+  return null;
+}
+
 async function listJobs(env) {
   const out = [];
   let cursor;
@@ -197,7 +256,7 @@ export default {
     }
 
     if (url.pathname === '/health') {
-      return json({ ok: true, gate: !!env.OWNER_PASSCODE, kv: !!env.JOBS, v: 3 }, 200, origin);
+      return json({ ok: true, gate: !!env.OWNER_PASSCODE, kv: !!env.JOBS, v: 4 }, 200, origin);
     }
 
     if (url.pathname === '/render') {
@@ -388,6 +447,39 @@ export default {
       const ideas = IDEAS;
       const source = 'fixed';
       return json({ ideas, source }, 200, origin);
+    }
+
+    if (url.pathname === '/voice') {
+      if (request.method !== 'POST') return json({ error: 'method' }, 405, origin);
+      if (origin && !ALLOWED_ORIGINS.includes(origin)) return json({ error: 'origin' }, 403, origin);
+      let vbody;
+      try {
+        vbody = await request.json();
+      } catch (e) {
+        return json({ error: 'bad json' }, 400, origin);
+      }
+      if (!ownerOk(request, env, vbody)) return json({ error: 'passcode' }, 401, origin);
+      const vtext = clean(vbody.text, 900);
+      const vvoice = String(vbody.voice || 'gemini-kore').toLowerCase();
+      if (!vtext) return json({ error: 'empty' }, 400, origin);
+      if (!vvoice.startsWith('gemini-')) return json({ error: 'voice_not_previewable' }, 400, origin);
+      const vip = request.headers.get('CF-Connecting-IP') || 'unknown';
+      const vd = today();
+      const vok = await bumpCounter(env, `rl:voice:ip:${vip}:${vd}`, VOICE_PER_IP_DAILY);
+      if (!vok) return json({ error: 'limit' }, 429, origin);
+      const vkey = 'voice:' + (await digest(vvoice + '|' + vtext));
+      const vhit = await env.JOBS.get(vkey, { type: 'arrayBuffer' });
+      if (vhit) {
+        return new Response(vhit, {
+          headers: { 'Content-Type': 'audio/wav', 'Content-Length': String(vhit.byteLength), 'Cache-Control': 'no-store', ...cors(origin) },
+        });
+      }
+      const vwav = await geminiSpeech(env, vtext, vvoice);
+      if (!vwav) return json({ error: 'tts_failed' }, 502, origin);
+      await env.JOBS.put(vkey, vwav, { expirationTtl: 3600 });
+      return new Response(vwav, {
+        headers: { 'Content-Type': 'audio/wav', 'Content-Length': String(vwav.byteLength), 'Cache-Control': 'no-store', ...cors(origin) },
+      });
     }
 
     if (url.pathname.startsWith('/job/')) {
