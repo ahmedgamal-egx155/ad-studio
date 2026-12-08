@@ -319,6 +319,47 @@ async function edgeSpeech(text, voice) {
   }
 }
 
+// The job record is written once, at creation, and never rewritten afterwards. What happens
+// later lands in its own key: the upload writes jmeta:<id>, the ack writes jstate:<id>. Two
+// writers can no longer overwrite each other's field, and a finished state always wins over
+// the queued one the record started with, whatever order the two writes landed in.
+async function mergeJob(env, job) {
+  const id = job.id;
+  const [mraw, sraw] = await Promise.all([env.JOBS.get('jmeta:' + id), env.JOBS.get('jstate:' + id)]);
+  const out = { ...job };
+  if (mraw) {
+    try {
+      const meta = JSON.parse(mraw);
+      out.video = !!meta.video;
+      if (meta.images) out.images = meta.images;
+      if (meta.voiceUsed) out.voiceUsed = meta.voiceUsed;
+      out.voiceFallback = !!meta.voiceFallback;
+    } catch (e) {}
+  }
+  if (sraw) {
+    try {
+      const st = JSON.parse(sraw);
+      if (st.status) out.status = st.status;
+      if (st.error) out.error = st.error;
+      if (st.done) out.done = st.done;
+    } catch (e) {}
+  }
+  // A job whose video is already stored has finished, whatever order the writes landed in.
+  if (out.video && out.status === 'queued') out.status = 'done';
+  // Records written before the split keep the video only in video:<id>; heal the rare one.
+  if (!mraw && !sraw && out.status === 'queued' && Date.now() - (job.created || 0) > 180000) {
+    try {
+      const v = await env.JOBS.getWithMetadata('video:' + id, { type: 'stream' });
+      if (v && v.value) {
+        try { v.value.cancel(); } catch (e) {}
+        out.video = true;
+        out.status = 'done';
+      }
+    } catch (e) {}
+  }
+  return out;
+}
+
 async function listJobs(env) {
   const out = [];
   let cursor;
@@ -348,7 +389,7 @@ export default {
     }
 
     if (url.pathname === '/health') {
-      return json({ ok: true, gate: !!env.OWNER_PASSCODE, kv: !!env.JOBS, v: 8 }, 200, origin);
+      return json({ ok: true, gate: !!env.OWNER_PASSCODE, kv: !!env.JOBS, v: 9 }, 200, origin);
     }
 
     if (url.pathname === '/render') {
@@ -457,7 +498,12 @@ export default {
     if (url.pathname === '/queue') {
       if (!relayOk(request, env)) return json({ error: 'relay key' }, 401, origin);
       const jobs = await listJobs(env);
-      const pending = jobs.filter((j) => j.status === 'queued');
+      const pending = [];
+      for (const j of jobs) {
+        if (j.status !== 'queued') continue;
+        const merged = await mergeJob(env, j);
+        if (merged.status === 'queued') pending.push(merged);
+      }
       return json(
         {
           jobs: pending.map((j) => {
@@ -480,10 +526,15 @@ export default {
       if (!raw) return json({ error: 'not found' }, 404, origin);
       const job = JSON.parse(raw);
       const errCode = clean(request.headers.get('x-error') || '', 40);
-      job.status = errCode ? 'failed' : 'done';
-      if (errCode) job.error = errCode;
-      job.done = Date.now();
-      await env.JOBS.put(`job:${id}`, JSON.stringify(job), { expirationTtl: 172800 });
+      const prevRaw = await env.JOBS.get('jstate:' + id);
+      let prev = null;
+      try { prev = prevRaw ? JSON.parse(prevRaw) : null; } catch (e) {}
+      // done is terminal: a late failure report cannot take a finished job back.
+      if (!(prev && prev.status === 'done')) {
+        const st = { status: errCode ? 'failed' : 'done', done: Date.now() };
+        if (errCode) st.error = errCode;
+        await env.JOBS.put('jstate:' + id, JSON.stringify(st), { expirationTtl: 172800 });
+      }
       const count = job.photoCount || MAX_PHOTOS;
       for (let i = 1; i <= count; i++) await env.JOBS.delete(`photo:${id}:${i}`);
       return json({ ok: true, id }, 200, origin);
@@ -500,14 +551,16 @@ export default {
       if (!buf.byteLength) return json({ error: 'empty' }, 400, origin);
       if (buf.byteLength > MAX_VIDEO_BYTES) return json({ error: 'too large' }, 413, origin);
       await env.JOBS.put(`video:${id}`, buf, { metadata: { mime: 'video/mp4' }, expirationTtl: VIDEO_TTL });
-      const job = JSON.parse(raw);
-      job.video = true;
       const rep = String(request.headers.get('x-images') || '');
       const num = (k) => { const m = rep.match(new RegExp('(?:^|;)' + k + '=(\\d{1,3})')); return m ? parseInt(m[1], 10) : 0; };
-      job.images = { uploaded: num('u'), generated: num('g'), fallback: num('f'), broken: num('b') };
-      job.voiceUsed = String(request.headers.get('x-voice') || '').slice(0, 40) || job.voiceUsed || null;
-      job.voiceFallback = String(request.headers.get('x-fallback') || '') === '1';
-      await env.JOBS.put(`job:${id}`, JSON.stringify(job), { expirationTtl: JOB_TTL });
+      const meta = {
+        video: true,
+        uploaded: Date.now(),
+        images: { uploaded: num('u'), generated: num('g'), fallback: num('f'), broken: num('b') },
+        voiceUsed: String(request.headers.get('x-voice') || '').slice(0, 40) || null,
+        voiceFallback: String(request.headers.get('x-fallback') || '') === '1',
+      };
+      await env.JOBS.put('jmeta:' + id, JSON.stringify(meta), { expirationTtl: JOB_TTL });
       return json({ ok: true, id, bytes: buf.byteLength }, 200, origin);
     }
 
@@ -583,7 +636,7 @@ export default {
       if (!ownerOk(request, env, null)) return json({ error: 'passcode' }, 401, origin);
       const raw = await env.JOBS.get(`job:${id}`);
       if (!raw) return json({ error: 'not found' }, 404, origin);
-      const job = JSON.parse(raw);
+      const job = await mergeJob(env, JSON.parse(raw));
       return json({ id: job.id, status: job.status, created: job.created, scenes: (job.scenes || []).length, photos: job.photoCount || 0, video: !!job.video, images: job.images || null, voiceUsed: job.voiceUsed || null, voiceFallback: !!job.voiceFallback, error: job.error || '' }, 200, origin);
     }
 
