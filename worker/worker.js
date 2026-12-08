@@ -261,9 +261,23 @@ async function edgeSpeech(text, voice) {
   const timer = setTimeout(() => ctl.abort(), 25000);
   let ws = null;
   try {
-    const r = await fetch(wsUrl, { headers: { Upgrade: 'websocket' }, signal: ctl.signal });
+    const r = await fetch(wsUrl, {
+      headers: {
+        Upgrade: 'websocket',
+        Pragma: 'no-cache',
+        'Cache-Control': 'no-cache',
+        Origin: 'chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold',
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36 Edg/130.0.0.0',
+        'Accept-Language': 'en-US,en;q=0.9',
+      },
+      redirect: 'manual',
+      signal: ctl.signal,
+    });
     ws = r.webSocket;
-    if (!ws) { clearTimeout(timer); return { err: 'no_ws', status: r.status }; }
+    if (!ws) {
+      clearTimeout(timer);
+      return { err: 'no_ws', detail: 'status ' + r.status + ' loc ' + String(r.headers.get('location') || '').slice(0, 80) + ' ct ' + String(r.headers.get('content-type') || '').slice(0, 40) };
+    }
     ws.accept();
     const chunks = [];
     const done = new Promise((resolve, reject) => {
@@ -334,7 +348,7 @@ export default {
     }
 
     if (url.pathname === '/health') {
-      return json({ ok: true, gate: !!env.OWNER_PASSCODE, kv: !!env.JOBS, v: 7 }, 200, origin);
+      return json({ ok: true, gate: !!env.OWNER_PASSCODE, kv: !!env.JOBS, v: 8 }, 200, origin);
     }
 
     if (url.pathname === '/render') {
