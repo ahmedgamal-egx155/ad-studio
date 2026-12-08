@@ -900,7 +900,7 @@ function voiceLabel(id) {
     const opt = [...sel.options].find((o) => o.value === key);
     if (opt) label = opt.textContent.trim();
   }
-  return id.indexOf('edge-') === 0 ? label + ' (Edge)' : label;
+  return label;
 }
 
 async function renderOrders() {
