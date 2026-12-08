@@ -1262,6 +1262,7 @@ jobs:
           PY
 
       - name: Voice
+        id: voice
         if: steps.poll.outputs.has_job == 'true'
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -1359,6 +1360,27 @@ jobs:
                           continue
                       if not edge_tts(t, 'v%d.mp3' % (i + 1), edge_voice):
                           print('edge failed on scene', i + 1)
+
+          if voice == 'none':
+              used = 'none'
+              fell_back = False
+          elif voice in ('salma', 'shakir'):
+              used = 'edge-' + voice
+              fell_back = False
+          elif use_gemini and ok:
+              used = voice
+              fell_back = False
+          else:
+              used = 'edge-' + ('shakir' if voice == 'shakir' else 'salma')
+              fell_back = True
+              print('VOICE FALLBACK: asked for %s, the video was made with %s' % (voice, used))
+          print('voice used:', used, 'fallback:', fell_back)
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as vof:
+              vof.write('voice_used=%s\nvoice_fallback=%s\n' % (used, '1' if fell_back else '0'))
+          _sm = os.environ.get('GITHUB_STEP_SUMMARY')
+          if _sm:
+              with open(_sm, 'a') as sfh:
+                  sfh.write('voice used: %s (asked for %s%s)\n' % (used, voice, ', FELL BACK' if fell_back else ''))
 
           durs = []
           for i in range(n):
@@ -1515,8 +1537,11 @@ jobs:
         env:
           WORKER_URL: ${{ vars.WORKER_URL }}
           RELAY_KEY: ${{ secrets.RELAY_KEY }}
+          VOICE_USED: ${{ steps.voice.outputs.voice_used }}
+          VOICE_FALLBACK: ${{ steps.voice.outputs.voice_fallback }}
         run: |
           ls -la final.mp4
+          echo "voice: $VOICE_USED fallback: $VOICE_FALLBACK"
           if [ -z "$JOB_ID" ]; then echo "manual run without a relay job: nothing is published"; exit 0; fi
           cat > img_summary.py <<'PYEOF'
           import json
@@ -1531,7 +1556,7 @@ jobs:
           echo "images: $IMG"
           OK=0
           for i in 1 2 3 4; do
-            CODE=$(curl -s -o up.json -w '%{http_code}' -X POST -H "x-relay-key: $RELAY_KEY" -H "x-images: $IMG" -H 'Content-Type: video/mp4' --data-binary @final.mp4 "$WORKER_URL/result/$JOB_ID" || echo ERR)
+            CODE=$(curl -s -o up.json -w '%{http_code}' -X POST -H "x-relay-key: $RELAY_KEY" -H "x-images: $IMG" -H "x-voice: $VOICE_USED" -H "x-fallback: $VOICE_FALLBACK" -H 'Content-Type: video/mp4' --data-binary @final.mp4 "$WORKER_URL/result/$JOB_ID" || echo ERR)
             echo "upload try $i: $CODE $(head -c 120 up.json 2>/dev/null)"
             if [ "$CODE" = "200" ]; then OK=1; break; fi
             sleep 5
