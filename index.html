@@ -161,8 +161,8 @@
             <option value="gemini-orus">Gemini Orus (ذكر – رصين)</option>
             <option value="gemini-fenrir">Gemini Fenrir (ذكر – متحمس)</option>
             <option value="gemini-algieba">Gemini Algieba (ذكر – ناعم)</option>
-            <option value="salma">سلمى (Edge مجاني)</option>
-            <option value="shakir">شاكر (Edge مجاني)</option>
+            <option value="salma">سلمى (Edge مجاني – من غير معاينة)</option>
+            <option value="shakir">شاكر (Edge مجاني – من غير معاينة)</option>
             <option value="none">بدون صوت</option>
           </select>
           <button type="button" class="hear" id="hearBtn">اسمع النص بالصوت ده</button>
@@ -660,8 +660,12 @@ if (hearBtn) hearBtn.addEventListener('click', async () => {
   hearNote.textContent = '';
   if (!text) { hearNote.textContent = 'اكتب النص الأول.'; return; }
   if (!pass) { hearNote.textContent = 'محتاج كود الدخول الأول.'; return; }
-  const previewable = ['gemini-kore','gemini-zephyr','gemini-charon','gemini-orus','gemini-fenrir','gemini-algieba','salma','shakir'];
-  if (!previewable.includes(voice)) { hearNote.textContent = 'الصوت ده مقفول (من غير كلام)، مفيش حاجة تتسمع.'; return; }
+  const previewable = ['gemini-kore','gemini-zephyr','gemini-charon','gemini-orus','gemini-fenrir','gemini-algieba'];
+  if (!previewable.includes(voice)) {
+    if (voice === 'none') { hearNote.textContent = 'الصوت مقفول، مفيش كلام يتسمع.'; return; }
+    hearNote.textContent = 'الصوت ده من Edge وبيتعمل في الفيديو نفسه، لكن معاينته هنا مش متاحة من السيرفر. اسمعه في الفيديو بعد ما تعمله.';
+    return;
+  }
   hearBtn.disabled = true;
   hearBtn.textContent = 'بجهز الصوت…';
   try {
