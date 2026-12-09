@@ -454,10 +454,10 @@ jobs:
             scenes: AdScene[];
           };
 
-          export const HOOK = 84;
+          export const HOOK = 0;
           export const SCENE = 90;
           export const END = 72;
-          export const OVERLAP = 10;
+          export const OVERLAP = 0;
 
           export const totalFramesFor = (n: number, s: number = SCENE) => HOOK - OVERLAP + Math.max(1, n) * (s - OVERLAP) + END;
           export const totalFrames = (n: number) => totalFramesFor(n, SCENE);
@@ -944,9 +944,6 @@ jobs:
 
             return (
               <AbsoluteFill style={{backgroundColor: theme.bg}}>
-                <Sequence from={0} durationInFrames={HOOK}>
-                  <Hook p={props} theme={theme} />
-                </Sequence>
                 {placed.map((s, i) => (
                   <Sequence key={i} from={s.from} durationInFrames={s.len}>
                     <PhotoScene scene={s.scene} p={props} theme={theme} />
@@ -1494,7 +1491,7 @@ jobs:
           import json, os, subprocess
 
           fps = 30
-          HOOK, OVERLAP, END = 84, 10, 72
+          HOOK, OVERLAP, END = 0, 0, 72
           frames = json.load(open('durations.json'))['frames']
           starts = []
           at = HOOK - OVERLAP
